@@ -1,67 +1,97 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import LoadingScreen from './components/LoadingScreen';
 import MenuScreen from './components/MenuScreen';
+import GameScreen from './components/GameScreen';
+import RotateOverlay from './components/RotateOverlay';
+
+function checkIsPortrait() {
+  if (typeof window === 'undefined') return false;
+  return window.innerHeight > window.innerWidth;
+}
 
 export default function App() {
   const [screen, setScreen] = useState('LOADING');
   const [selectedLevel, setSelectedLevel] = useState('1');
+  const [isPortrait, setIsPortrait] = useState(checkIsPortrait);
   const [assets, setAssets] = useState({
     levels: {},
     entities: {},
     sprites: {},
   });
 
+  useEffect(() => {
+    const updateOrientation = () => {
+      setIsPortrait(checkIsPortrait());
+    };
+
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', updateOrientation);
+    return () => {
+      window.removeEventListener('resize', updateOrientation);
+      window.removeEventListener('orientationchange', updateOrientation);
+    };
+  }, []);
+
   const handleLoadingComplete = useCallback((loadedAssets) => {
     setAssets(loadedAssets);
     setScreen('MENU');
   }, []);
 
-  if (screen === 'LOADING') {
-    return <LoadingScreen onComplete={handleLoadingComplete} />;
-  }
-
-  if (screen === 'MENU') {
-    return (
-      <MenuScreen
-        levels={assets.levels}
-        selectedLevel={selectedLevel}
-        onSelectLevel={setSelectedLevel}
-        onPlay={() => setScreen('PLAYING')}
-        onTutorial={() => setScreen('TUTORIAL')}
-        onRanking={() => setScreen('RANKING')}
-      />
-    );
-  }
-
-  // Pantallas placeholder para navegación limpia hasta los siguientes pasos del plan
   const currentLevel = assets.levels?.[selectedLevel];
+
   return (
-    <main className="cyber-screen placeholder-screen">
-      <div className="cyber-bg-grid" aria-hidden="true" />
-      <section className="cyber-panel placeholder-panel">
-        <span className="menu-tag">// ESTADO: {screen}</span>
-        <h2 className="placeholder-title">
-          {screen === 'PLAYING' &&
-            `Nivel ${selectedLevel} ${'⭐'.repeat(Number(selectedLevel))} — ${currentLevel?.name || ''}`}
-          {screen === 'TUTORIAL' && 'Tutorial Interactivo'}
-          {screen === 'RANKING' && 'Ranking Top 10'}
-        </h2>
-        <p className="placeholder-desc">
-          {screen === 'PLAYING' &&
-            `Meta configurada: ${currentLevel?.goalGoodItems ?? 10} archivos buenos · ${currentLevel?.lives ?? 5} vidas. (Tablero Canvas en Paso 1B)`}
-          {screen === 'TUTORIAL' &&
-            'Secuencia guionada en Canvas programada para el Paso 2A.'}
-          {screen === 'RANKING' &&
-            'Tabla Top 10 por nivel programada para el Paso 2C.'}
-        </p>
-        <button
-          type="button"
-          className="cyber-btn cyber-btn--secondary"
-          onClick={() => setScreen('MENU')}
-        >
-          ← Volver al Menú
-        </button>
-      </section>
-    </main>
+    <>
+      <RotateOverlay isVisible={isPortrait} />
+
+      {screen === 'LOADING' && (
+        <LoadingScreen onComplete={handleLoadingComplete} />
+      )}
+
+      {screen === 'MENU' && (
+        <MenuScreen
+          levels={assets.levels}
+          selectedLevel={selectedLevel}
+          onSelectLevel={setSelectedLevel}
+          onPlay={() => setScreen('PLAYING')}
+          onTutorial={() => setScreen('TUTORIAL')}
+          onRanking={() => setScreen('RANKING')}
+        />
+      )}
+
+      {screen === 'PLAYING' && (
+        <GameScreen
+          levelId={selectedLevel}
+          levelConfig={currentLevel}
+          isOrientationBlocked={isPortrait}
+          onExitToMenu={() => setScreen('MENU')}
+        />
+      )}
+
+      {(screen === 'TUTORIAL' || screen === 'RANKING') && (
+        <main className="cyber-screen placeholder-screen">
+          <div className="cyber-bg-grid" aria-hidden="true" />
+          <section className="cyber-panel placeholder-panel">
+            <span className="menu-tag">// ESTADO: {screen}</span>
+            <h2 className="placeholder-title">
+              {screen === 'TUTORIAL' && 'Tutorial Interactivo'}
+              {screen === 'RANKING' && 'Ranking Top 10'}
+            </h2>
+            <p className="placeholder-desc">
+              {screen === 'TUTORIAL' &&
+                'Secuencia guionada en Canvas programada para el Paso 2A.'}
+              {screen === 'RANKING' &&
+                'Tabla Top 10 por nivel programada para el Paso 2C.'}
+            </p>
+            <button
+              type="button"
+              className="cyber-btn cyber-btn--secondary"
+              onClick={() => setScreen('MENU')}
+            >
+              ← Volver al Menú
+            </button>
+          </section>
+        </main>
+      )}
+    </>
   );
 }

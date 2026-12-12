@@ -12,7 +12,7 @@
 
 **Devs vs Hackers** es un juego arcade de defensa por carriles (inspirado en *Plants vs. Zombies*) con estética cyberpunk retro (inspirada en *Roxs Runner*).
 
-En **4 carriles horizontales**, al final de cada carril hay un servidor idéntico. Por los carriles avanzan archivos/correos legítimos y amenazas informáticas:
+En **4 carriles horizontales**, en el extremo **izquierdo** de cada carril hay un servidor idéntico (con su línea perimetral punteada), mientras que en el extremo **derecho** están los nodos de entrada. Los archivos/correos legítimos y las amenazas informáticas nacen a la derecha y avanzan de **derecha a izquierda** hacia los servidores:
 
 * **Ítems buenos:** deben **dejarse pasar** hasta el servidor para sumar progreso hacia la meta del nivel y ganar puntos.
 
@@ -143,7 +143,7 @@ devs-vs-hackers/
 
    * **HUD superior:** 5 vidas (corazones/escudos), `<ProgressBar />` de meta (`recibidos / meta`), puntaje formateado con ceros (`000000`), estrellas del nivel y botón de Pausa (`P` / `Esc`).
 
-   * **Tablero:** 4 carriles horizontales con servidores al final.
+   * **Tablero:** 4 carriles horizontales con los 4 servidores fijos a la izquierda y los nodos de entrada a la derecha (avance de derecha a izquierda).
 
    * **Fin de partida:** termina al instante si `goodReceived >= goalGoodItems` (**Victoria**) o si `lives <= 0` (**Derrota**).
 
@@ -171,7 +171,9 @@ devs-vs-hackers/
 
 * Constante global: `BASE_SPEED = 80` (píxeles lógicos por segundo sobre el tablero de `960 × 540`).
 
-* Desplazamiento siempre independiente de los FPS: `item.x += item.speedPx * deltaTime`.
+* **Dirección y coordenadas de carril (derecha → izquierda):** los ítems nacen en el nodo de entrada derecho con progreso lógico `pos = 0` y avanzan hacia los servidores de la izquierda hasta `pos = laneLength` (`800 px`).
+  * Desplazamiento lógico independiente de los FPS: `item.pos += item.speedPx * deltaTime`.
+  * Proyección visual en el canvas (de derecha a izquierda): `item.x = SPAWN_X - item.pos` (donde `SPAWN_X = 932` y `SERVER_LINE_X = 132`), manteniendo `pos` creciente de `0` a `laneLength` para conservar limpia la matemática de `canSpawnInLane`.
 
 * Los **ítems buenos** mantienen su velocidad fija en los 3 niveles (`speed * BASE_SPEED`).
 
