@@ -1,0 +1,82 @@
+{
+  "1": {
+    "name": "Junior Firewall",
+    "stars": 1,
+    "goalGoodItems": 10,
+    "lives": 5,
+    "maxOnScreen": 3,
+    "spawnIntervalMs": [
+      1800,
+      2500
+    ],
+    "badProbability": 0.55,
+    "maxBadStreak": 2,
+    "maxGoodStreak": 2,
+    "enemySpeedMultiplier": 1.0,
+    "serverHitPenalty": 10,
+    "goodPool": [
+      "file_good",
+      "mail_good"
+    ],
+    "enemyPool": [
+      "mail_virus",
+      "file_trojan",
+      "spyware"
+    ]
+  },
+  "2": {
+    "name": "SOC Analyst",
+    "stars": 2,
+    "goalGoodItems": 20,
+    "lives": 5,
+    "maxOnScreen": 5,
+    "spawnIntervalMs": [
+      1200,
+      1800
+    ],
+    "badProbability": 0.65,
+    "maxBadStreak": 3,
+    "maxGoodStreak": 2,
+    "enemySpeedMultiplier": 1.15,
+    "serverHitPenalty": 20,
+    "goodPool": [
+      "file_good",
+      "mail_good"
+    ],
+    "enemyPool": [
+      "mail_virus",
+      "file_trojan",
+      "spyware",
+      "worm_fast",
+      "ransomware"
+    ]
+  },
+  "3": {
+    "name": "Zero-Day Crisis",
+    "stars": 3,
+    "goalGoodItems": 30,
+    "lives": 5,
+    "maxOnScreen": 7,
+    "spawnIntervalMs": [
+      700,
+      1200
+    ],
+    "badProbability": 0.75,
+    "maxBadStreak": 4,
+    "maxGoodStreak": 1,
+    "enemySpeedMultiplier": 1.3,
+    "serverHitPenalty": 35,
+    "goodPool": [
+      "file_good",
+      "mail_good"
+    ],
+    "enemyPool": [
+      "mail_virus",
+      "file_trojan",
+      "spyware",
+      "worm_fast",
+      "ransomware",
+      "ddos_heavy"
+    ]
+  }
+}

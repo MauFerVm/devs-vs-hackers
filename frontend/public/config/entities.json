@@ -1,0 +1,118 @@
+{
+  "file_good": {
+    "kind": "good",
+    "label": "Archivo",
+    "speed": 1.0,
+    "hp": 1,
+    "pointsOnDeliver": 2,
+    "fallbackColor": "#38BDF8",
+    "fps": 4,
+    "frames": []
+  },
+  "mail_good": {
+    "kind": "good",
+    "label": "Correo",
+    "speed": 2.0,
+    "hp": 1,
+    "pointsOnDeliver": 2,
+    "fallbackColor": "#34D399",
+    "fps": 4,
+    "frames": []
+  },
+  "mail_virus": {
+    "kind": "bad",
+    "label": "Phishing",
+    "speed": 2.0,
+    "hp": 1,
+    "pointsPerClick": 2,
+    "weight": 35,
+    "fallbackColor": "#F43F5E",
+    "fps": 6,
+    "frames": [],
+    "tip": {
+      "title": "Phishing",
+      "whatIs": "Correos o mensajes falsos que imitan a bancos, empresas o servicios para robar tus contraseñas.",
+      "howToAvoid": "Revisá siempre el remitente real, desconfiá de la urgencia extrema y no entres por enlaces sospechosos."
+    }
+  },
+  "file_trojan": {
+    "kind": "bad",
+    "label": "Troyano",
+    "speed": 1.0,
+    "hp": 1,
+    "pointsPerClick": 2,
+    "weight": 35,
+    "fallbackColor": "#FB7185",
+    "fps": 6,
+    "frames": [],
+    "tip": {
+      "title": "Troyano",
+      "whatIs": "Un programa malicioso disfrazado de archivo o app inofensiva, como una factura o un juego gratis.",
+      "howToAvoid": "Descargá archivos solo de fuentes oficiales y desconfiá de documentos con doble extensión (ej. factura.pdf.exe)."
+    }
+  },
+  "spyware": {
+    "kind": "bad",
+    "label": "Spyware",
+    "speed": 1.5,
+    "hp": 2,
+    "pointsPerClick": 2,
+    "weight": 25,
+    "fallbackColor": "#A855F7",
+    "fps": 6,
+    "frames": [],
+    "tip": {
+      "title": "Spyware",
+      "whatIs": "Software que se instala en silencio para espiar lo que escribís, tus contraseñas o tu actividad.",
+      "howToAvoid": "Mantené tu sistema actualizado, revisá los permisos que piden las apps y usá un antivirus activo."
+    }
+  },
+  "worm_fast": {
+    "kind": "bad",
+    "label": "Gusano",
+    "speed": 3.5,
+    "hp": 1,
+    "pointsPerClick": 5,
+    "weight": 20,
+    "fallbackColor": "#FACC15",
+    "fps": 8,
+    "frames": [],
+    "tip": {
+      "title": "Gusano (Worm)",
+      "whatIs": "Un virus capaz de copiarse y propagarse solo muy rápido por toda una red sin que hagas clic en nada.",
+      "howToAvoid": "Instalá siempre las actualizaciones de seguridad de tu sistema operativo y router, y activá el firewall."
+    }
+  },
+  "ransomware": {
+    "kind": "bad",
+    "label": "Ransomware",
+    "speed": 1.0,
+    "hp": 3,
+    "pointsPerClick": 4,
+    "weight": 15,
+    "fallbackColor": "#FF6B00",
+    "fps": 6,
+    "frames": [],
+    "tip": {
+      "title": "Ransomware",
+      "whatIs": "Un ataque que bloquea y cifra todos tus archivos y te exige dinero para devolvértelos.",
+      "howToAvoid": "Hacé copias de seguridad periódicas en la nube o en un disco desconectado, y nunca abras adjuntos inesperados."
+    }
+  },
+  "ddos_heavy": {
+    "kind": "bad",
+    "label": "DDoS",
+    "speed": 2.5,
+    "hp": 4,
+    "pointsPerClick": 5,
+    "weight": 10,
+    "fallbackColor": "#FF1F8E",
+    "fps": 8,
+    "frames": [],
+    "tip": {
+      "title": "Ataque DDoS",
+      "whatIs": "Miles de pedidos falsos enviados al mismo tiempo para saturar un servidor y dejar un sitio fuera de servicio.",
+      "howToAvoid": "Se mitiga usando protecciones de red y distribución de tráfico, como CloudFront y firewalls web en la nube."
+    }
+  }
+}

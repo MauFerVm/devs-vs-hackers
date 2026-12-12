@@ -1,0 +1,14 @@
+# Dependencias y builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# AWS SAM y variables sensibles
+.aws-sam/
+.env
+.env.*
+
+# Sistema operativo y editor
+.DS_Store
+Thumbs.db
