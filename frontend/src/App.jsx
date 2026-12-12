@@ -62,6 +62,8 @@ export default function App() {
         <GameScreen
           levelId={selectedLevel}
           levelConfig={currentLevel}
+          entities={assets.entities}
+          sprites={assets.sprites}
           isOrientationBlocked={isPortrait}
           onExitToMenu={() => setScreen('MENU')}
         />
