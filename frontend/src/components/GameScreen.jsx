@@ -52,27 +52,32 @@ export default function GameScreen({
   const goalGoodItems = levelConfig?.goalGoodItems ?? 10;
   const starsCount = levelConfig?.stars ?? (Number(levelId) || 1);
 
-  const [lives, setLives] = useState(maxLives);
-  const [goodReceived, setGoodReceived] = useState(0);
-  const [score, setScore] = useState(0);
+  // El engine es la fuente de verdad; el HUD refleja su snapshot solo cuando cambia
+  const [hud, setHud] = useState({
+    lives: maxLives,
+    score: 0,
+    goodReceived: 0,
+    status: 'playing',
+  });
   const [isPaused, setIsPaused] = useState(false);
 
   const canvasRef = useRef(null);
 
   // Un engine nuevo por nivel (o si cambian las definiciones cargadas)
   const engine = useMemo(
-    () => createGameEngine({ levelConfig, entities, sprites }),
+    () =>
+      createGameEngine({ levelConfig, entities, sprites, onChange: setHud }),
     [levelConfig, entities, sprites]
   );
 
-  // Reiniciar estado de HUD y engine si cambia el nivel o se reinicia partida
+  const { lives, score, goodReceived, status } = hud;
+  const isGameEnded = status !== 'playing';
+
+  // Reiniciar engine (y HUD vía onChange) si cambia el nivel o se reinicia partida
   const handleRestart = useCallback(() => {
-    setLives(maxLives);
-    setGoodReceived(0);
-    setScore(0);
     engine.reset();
     setIsPaused(false);
-  }, [maxLives, engine]);
+  }, [engine]);
 
   useEffect(() => {
     handleRestart();
@@ -81,7 +86,7 @@ export default function GameScreen({
   // Atajos de teclado P y Escape para pausar/reanudar
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.repeat || isOrientationBlocked) return;
+      if (e.repeat || isOrientationBlocked || isGameEnded) return;
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         e.preventDefault();
         setIsPaused((prev) => !prev);
@@ -90,10 +95,29 @@ export default function GameScreen({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOrientationBlocked]);
+  }, [isOrientationBlocked, isGameEnded]);
 
-  // El loop se detiene tanto en pausa manual como si RotateOverlay está activo
-  const isLoopPaused = isPaused || isOrientationBlocked;
+  // El loop se detiene en pausa manual, con RotateOverlay activo o al terminar la partida
+  const isLoopPaused = isPaused || isOrientationBlocked || isGameEnded;
+
+  // pointerdown (mouse + táctil): convierte coordenadas de pantalla a lógicas 960x540
+  const handlePointerDown = useCallback(
+    (e) => {
+      if (isLoopPaused) return;
+      e.preventDefault();
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const x = ((e.clientX - rect.left) * BOARD_LAYOUT.WIDTH) / rect.width;
+      const y = ((e.clientY - rect.top) * BOARD_LAYOUT.HEIGHT) / rect.height;
+      engine.handlePointer(x, y);
+      // Render inmediato para feedback sin esperar al siguiente frame
+      const ctx = canvas.getContext('2d');
+      if (ctx) engine.render(ctx);
+    },
+    [engine, isLoopPaused]
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -161,6 +185,7 @@ export default function GameScreen({
             className={`hud-pause-btn ${isPaused ? 'is-active' : ''}`}
             onClick={() => setIsPaused((prev) => !prev)}
             aria-pressed={isPaused}
+            disabled={isGameEnded}
             title="Pausar (P / Esc)"
           >
             {isPaused ? '▶ Reanudar' : '⏸ Pausa'}
@@ -176,7 +201,43 @@ export default function GameScreen({
             width={BOARD_LAYOUT.WIDTH}
             height={BOARD_LAYOUT.HEIGHT}
             className="game-canvas"
+            onPointerDown={handlePointerDown}
           />
+
+          {isGameEnded && (
+            <div
+              className="pause-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label={status === 'victory' ? 'Victoria' : 'Derrota'}
+            >
+              <div className="cyber-panel pause-modal">
+                <span className="menu-tag">// FIN DE PARTIDA</span>
+                <h2 className="pause-modal__title">
+                  {status === 'victory' ? '🏆 VICTORIA' : '💀 DERROTA'}
+                </h2>
+                <p className="pause-modal__hint">
+                  Puntaje final: <kbd>{formattedScore}</kbd>
+                </p>
+                <div className="pause-modal__actions">
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn--primary"
+                    onClick={handleRestart}
+                  >
+                    Reintentar
+                  </button>
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn--secondary"
+                    onClick={onExitToMenu}
+                  >
+                    Menú
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {isPaused && (
             <div

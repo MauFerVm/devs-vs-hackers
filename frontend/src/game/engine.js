@@ -309,37 +309,201 @@ export function startGameLoop(tick, maxDt = 0.1) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Engine                                                              */
+/* Engine: reglas, interacción y estado de partida                     */
 /* ------------------------------------------------------------------ */
+
+const HIT_PADDING = 6; // margen extra de toque (px lógicos) para facilitar el clic en móvil
+const ITEM_FLASH_SEC = 0.12;
+const SERVER_FX_BAD_SEC = 0.45;
+const SERVER_FX_GOOD_SEC = 0.22;
+const BURST_SEC = 0.35;
+
+function drawHpBar(ctx, item, x, y) {
+  const { WIDTH: w, HEIGHT: h } = ITEM_SIZE;
+  const barW = w;
+  const barH = 6;
+  const left = Math.round(x - barW / 2);
+  const top = Math.round(y - h / 2 - barH - 4);
+  const ratio = Math.max(0, item.hp / item.maxHp);
+
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+  ctx.fillRect(left - 1, top - 1, barW + 2, barH + 2);
+  ctx.fillStyle = ratio > 0.5 ? '#34D399' : ratio > 0.25 ? '#FACC15' : '#F43F5E';
+  ctx.fillRect(left, top, Math.round(barW * ratio), barH);
+
+  // Separadores por cada punto de vida
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+  for (let i = 1; i < item.maxHp; i += 1) {
+    ctx.fillRect(left + Math.round((barW * i) / item.maxHp) - 1, top, 2, barH);
+  }
+}
+
+function drawItemOverlays(ctx, item) {
+  const x = lanePosToX(item.pos);
+  const y = laneCenterY(item.lane);
+  const { WIDTH: w, HEIGHT: h } = ITEM_SIZE;
+
+  if (item.flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, item.flash / ITEM_FLASH_SEC) * 0.75;
+    ctx.fillStyle = '#FFFFFF';
+    drawRoundedRect(ctx, Math.round(x - w / 2), Math.round(y - h / 2), w, h, 8);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (item.maxHp > 1) drawHpBar(ctx, item, x, y);
+}
+
+function drawServerFx(ctx, fx, lane) {
+  if (!fx || fx.ttl <= 0) return;
+  const { SERVER_X, SERVER_WIDTH, SERVER_HEIGHT } = BOARD_LAYOUT;
+  const alpha = Math.min(1, fx.ttl / fx.maxTtl);
+  const y = laneCenterY(lane) - SERVER_HEIGHT / 2;
+
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.5;
+  ctx.fillStyle = fx.color;
+  drawRoundedRect(ctx, SERVER_X - 4, y - 4, SERVER_WIDTH + 20, SERVER_HEIGHT + 8, 10);
+  ctx.fill();
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = fx.color;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBurst(ctx, fx) {
+  const progress = 1 - fx.ttl / fx.maxTtl;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - progress);
+  ctx.strokeStyle = fx.color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(fx.x, fx.y, 10 + progress * 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
 
 /**
  * @param {object} options
  * @param {object} options.levelConfig entrada de levels.json
  * @param {object} options.entities entities.json
  * @param {object} [options.sprites] mapa ruta → HTMLImageElement
- * @param {(item:object)=>void} [options.onItemArrived] hook al llegar un ítem al servidor
- *   (las reglas de puntaje/vidas se implementan en el Paso 1D)
+ * @param {(snapshot:object)=>void} [options.onChange] se llama cuando cambian
+ *   vidas, puntaje, goodReceived o estado de la partida
  */
 export function createGameEngine({
   levelConfig,
   entities,
   sprites,
   rng = Math.random,
-  onItemArrived = () => {},
+  onChange = () => {},
 }) {
+  const level = levelConfig || {};
+  const maxLives = level.lives ?? 5;
+  const goalGoodItems = level.goalGoodItems ?? 10;
+  const serverHitPenalty = level.serverHitPenalty ?? 10;
+
   const spawner = createSpawner({ levelConfig, entities, rng });
-  const state = { items: [], elapsed: 0 };
+
+  const state = {
+    items: [],
+    elapsed: 0,
+    lives: maxLives,
+    score: 0,
+    goodReceived: 0,
+    status: 'playing', // 'playing' | 'victory' | 'defeat'
+    serverFx: Array.from({ length: BOARD_LAYOUT.LANE_COUNT }, () => null),
+    bursts: [],
+  };
+
+  let lastSnapshot = null;
+
+  function getSnapshot() {
+    return {
+      lives: state.lives,
+      score: state.score,
+      goodReceived: state.goodReceived,
+      status: state.status,
+    };
+  }
+
+  function notify(force = false) {
+    const snap = getSnapshot();
+    if (
+      !force &&
+      lastSnapshot &&
+      lastSnapshot.lives === snap.lives &&
+      lastSnapshot.score === snap.score &&
+      lastSnapshot.goodReceived === snap.goodReceived &&
+      lastSnapshot.status === snap.status
+    ) {
+      return;
+    }
+    lastSnapshot = snap;
+    onChange(snap);
+  }
+
+  function checkEnd() {
+    if (state.status !== 'playing') return;
+    if (state.goodReceived >= goalGoodItems) state.status = 'victory';
+    else if (state.lives <= 0) state.status = 'defeat';
+  }
+
+  function addBurst(item, color) {
+    state.bursts.push({
+      x: lanePosToX(item.pos),
+      y: laneCenterY(item.lane),
+      color,
+      ttl: BURST_SEC,
+      maxTtl: BURST_SEC,
+    });
+  }
+
+  function setServerFx(lane, color, sec) {
+    state.serverFx[lane] = { color, ttl: sec, maxTtl: sec };
+  }
+
+  /** Ítem que llegó al servidor. */
+  function resolveArrival(item) {
+    if (item.kind === 'good') {
+      state.goodReceived += 1;
+      state.score += item.pointsOnDeliver;
+      setServerFx(item.lane, '#34D399', SERVER_FX_GOOD_SEC);
+    } else {
+      state.lives = Math.max(0, state.lives - 1);
+      state.score = Math.max(0, state.score - serverHitPenalty);
+      setServerFx(item.lane, '#F43F5E', SERVER_FX_BAD_SEC);
+    }
+    checkEnd();
+  }
 
   function update(dt) {
+    if (state.status !== 'playing') return;
     state.elapsed += dt;
+
+    // Decaimiento de efectos visuales
+    for (let i = 0; i < state.serverFx.length; i += 1) {
+      const fx = state.serverFx[i];
+      if (fx) {
+        fx.ttl -= dt;
+        if (fx.ttl <= 0) state.serverFx[i] = null;
+      }
+    }
+    state.bursts = state.bursts.filter((b) => {
+      b.ttl -= dt;
+      return b.ttl > 0;
+    });
 
     // Movimiento independiente de FPS: pos += speedPx * dt
     for (const item of state.items) {
       item.pos += item.speedPx * dt;
       item.age += dt;
+      if (item.flash > 0) item.flash = Math.max(0, item.flash - dt);
     }
 
-    // Ítems que llegaron al servidor salen del carril
+    // Colisión con servidores: los ítems que llegan a laneLength salen del carril
     const arrived = [];
     state.items = state.items.filter((item) => {
       if (item.pos >= LANE_LENGTH) {
@@ -348,24 +512,97 @@ export function createGameEngine({
       }
       return true;
     });
-    arrived.forEach((item) => onItemArrived(item));
+    for (const item of arrived) {
+      resolveArrival(item);
+      if (state.status !== 'playing') break;
+    }
 
-    const spawned = spawner.update(dt * 1000, state.items);
-    if (spawned) state.items.push(spawned);
+    if (state.status === 'playing') {
+      const spawned = spawner.update(dt * 1000, state.items);
+      if (spawned) state.items.push(spawned);
+    }
+
+    notify();
+  }
+
+  /** Ítem más cercano al punto (x, y) lógico, filtrando por tipo. */
+  function hitTest(x, y, kind) {
+    const halfW = ITEM_SIZE.WIDTH / 2 + HIT_PADDING;
+    const halfH = ITEM_SIZE.HEIGHT / 2 + HIT_PADDING;
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const item of state.items) {
+      if (item.kind !== kind) continue;
+      const dx = x - lanePosToX(item.pos);
+      const dy = y - laneCenterY(item.lane);
+      if (Math.abs(dx) > halfW || Math.abs(dy) > halfH) continue;
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        best = item;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
+  function removeItem(item) {
+    state.items = state.items.filter((it) => it !== item);
+  }
+
+  /**
+   * Clic/toque en coordenadas lógicas del tablero (960x540).
+   * Prioriza enemigos sobre ítems buenos y golpea un solo objeto por clic.
+   */
+  function handlePointer(x, y) {
+    if (state.status !== 'playing') return;
+
+    const enemy = hitTest(x, y, 'bad');
+    if (enemy) {
+      enemy.hp -= 1;
+      state.score += enemy.pointsPerClick;
+      if (enemy.hp <= 0) {
+        removeItem(enemy);
+        addBurst(enemy, enemy.fallbackColor || '#FFFFFF');
+      } else {
+        enemy.flash = ITEM_FLASH_SEC;
+      }
+      notify();
+      return;
+    }
+
+    const good = hitTest(x, y, 'good');
+    if (good) {
+      removeItem(good);
+      addBurst(good, '#F43F5E');
+      state.goodReceived = Math.max(0, state.goodReceived - 1);
+      notify();
+    }
   }
 
   function render(ctx) {
     drawBoard(ctx, state.elapsed);
+    state.serverFx.forEach((fx, lane) => drawServerFx(ctx, fx, lane));
+
     for (const item of state.items) {
       drawItem(ctx, item, sprites);
+      drawItemOverlays(ctx, item);
     }
+    for (const burst of state.bursts) drawBurst(ctx, burst);
   }
 
   function reset() {
     state.items = [];
     state.elapsed = 0;
+    state.lives = maxLives;
+    state.score = 0;
+    state.goodReceived = 0;
+    state.status = 'playing';
+    state.serverFx = state.serverFx.map(() => null);
+    state.bursts = [];
     spawner.reset();
+    notify(true);
   }
 
-  return { state, update, render, reset };
+  return { state, update, render, reset, handlePointer, getSnapshot };
 }

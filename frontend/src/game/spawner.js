@@ -142,6 +142,9 @@ export function createSpawner({
       speedPx,
       hp,
       maxHp: hp,
+      pointsOnDeliver: def.pointsOnDeliver ?? 0,
+      pointsPerClick: def.pointsPerClick ?? 0,
+      flash: 0,
       age: 0,
     };
   }
