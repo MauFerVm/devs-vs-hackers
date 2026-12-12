@@ -6,6 +6,7 @@ import React, {
   useMemo,
 } from 'react';
 import ProgressBar from './ProgressBar';
+import GameOverModal from './GameOverModal';
 import {
   BOARD_LAYOUT,
   createGameEngine,
@@ -204,41 +205,6 @@ export default function GameScreen({
             onPointerDown={handlePointerDown}
           />
 
-          {isGameEnded && (
-            <div
-              className="pause-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-label={status === 'victory' ? 'Victoria' : 'Derrota'}
-            >
-              <div className="cyber-panel pause-modal">
-                <span className="menu-tag">// FIN DE PARTIDA</span>
-                <h2 className="pause-modal__title">
-                  {status === 'victory' ? '🏆 VICTORIA' : '💀 DERROTA'}
-                </h2>
-                <p className="pause-modal__hint">
-                  Puntaje final: <kbd>{formattedScore}</kbd>
-                </p>
-                <div className="pause-modal__actions">
-                  <button
-                    type="button"
-                    className="cyber-btn cyber-btn--primary"
-                    onClick={handleRestart}
-                  >
-                    Reintentar
-                  </button>
-                  <button
-                    type="button"
-                    className="cyber-btn cyber-btn--secondary"
-                    onClick={onExitToMenu}
-                  >
-                    Menú
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
           {isPaused && (
             <div
               className="pause-overlay"
@@ -280,6 +246,17 @@ export default function GameScreen({
           )}
         </div>
       </section>
+      {isGameEnded && (
+        <GameOverModal
+          status={status}
+          score={score}
+          levelId={levelId}
+          levelConfig={levelConfig}
+          entities={entities}
+          onRetry={handleRestart}
+          onExitToMenu={onExitToMenu}
+        />
+      )}
     </main>
   );
 }
