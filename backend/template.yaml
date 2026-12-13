@@ -1,0 +1,327 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Devs vs Hackers serverless ranking backend -- HTTP API, arm64 Node.js 22 Lambda,
+  on-demand DynamoDB with LevelScoreIndex GSI, 7-day CloudWatch Logs, SNS error
+  alarm, and USD 5/month AWS Budget
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: CloudFront/localhost -> HttpApi (/ranking) -> Lambda (nodejs22.x arm64) -> DynamoDB (PK=level, SK=playerId, GSI=LevelScoreIndex)
+    must:
+      - keep monthly AWS spend <= USD 5; avoid fixed-fee CMKs or provisioned capacity
+      - scope IAM to exact table + GSI ARNs (no wildcards)
+    ref:
+      - at: PROJECT_SPEC.md
+        has: full game + backend contract, GSI keys, conditional best-score rule
+
+Parameters:
+  AlertEmail:
+    Type: String
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: Must be a valid email address (for example, dev@example.com)
+    Description: Email address for CloudWatch Lambda error notifications (SNS) and AWS Budgets 80% spend alert
+
+  FrontendOrigin:
+    Type: String
+    Default: 'http://localhost:5173'
+    AllowedPattern: '^https?://[^\s/]+$'
+    ConstraintDescription: Must be a valid origin URL without trailing slash (for example, https://d111111abcdef8.cloudfront.net or http://localhost:5173)
+    Description: Primary allowed CORS origin (CloudFront HTTPS domain in production; defaults to localhost for local verification)
+
+  RankingTableName:
+    Type: String
+    Default: 'devs-vs-hackers-ranking'
+    AllowedPattern: '^[a-zA-Z0-9_.-]{3,255}$'
+    ConstraintDescription: DynamoDB table name must be 3-255 characters (letters, digits, _, ., -)
+    Description: Physical name of the DynamoDB ranking table
+
+Conditions:
+  HasCustomFrontendOrigin: !Not [!Equals [!Ref FrontendOrigin, 'http://localhost:5173']]
+
+Transform: AWS::Serverless-2016-10-31
+
+Resources:
+  RankingHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: HTTP API v2 over REST API (~70% lower cost & lower latency); route throttling caps burst spend
+        must:
+          - restrict CORS origins to FrontendOrigin + local Vite dev/preview origins (never '*')
+          - allow GET, POST, OPTIONS and Content-Type, Accept headers expected by frontend/src/services/api.js
+        mutable: change-with-constraints
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: !If
+          - HasCustomFrontendOrigin
+          - - !Ref FrontendOrigin
+            - 'http://localhost:5173'
+            - 'http://localhost:4173'
+            - 'http://127.0.0.1:5173'
+          - - 'http://localhost:5173'
+            - 'http://localhost:4173'
+            - 'http://127.0.0.1:5173'
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Accept
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+
+  RankingTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: composite PK (level, playerId) enforces 1 row per player/level; GSI LevelScoreIndex (level, score) serves Top 10 desc; PAY_PER_REQUEST + AWS-owned SSE keep idle/KMS cost at $0
+        must:
+          - keep PK=level (S) & SK=playerId (S) so conditional PutItem replaces prior player score
+          - keep GSI LevelScoreIndex PK=level (S) & SK=score (N) w/ ProjectionType ALL
+          - preserve Retain policies to prevent accidental leaderboard loss
+        mutable: change-with-constraints
+        mutability:
+          KeySchema: must-never-change
+          TableName: review-required
+    Properties:
+      TableName: !Ref RankingTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: level
+          AttributeType: S
+        - AttributeName: playerId
+          AttributeType: S
+        - AttributeName: score
+          AttributeType: N
+      KeySchema:
+        - AttributeName: level
+          KeyType: HASH
+        - AttributeName: playerId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: LevelScoreIndex
+          KeySchema:
+            - AttributeName: level
+              KeyType: HASH
+            - AttributeName: score
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  RankingFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: pre-created log group w/ 7-day retention per spec to prevent unbounded log storage charges
+        must:
+          - RetentionInDays = 7 per PROJECT_SPEC.md
+        mutable: change-with-constraints
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-ranking'
+      RetentionInDays: 7
+
+  RankingFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: single micro-handler for GET/POST /ranking on nodejs22.x arm64 (256 MB) per spec; Text LogFormat avoids double-encoding app JSON logs
+        must:
+          - grant only GetItem/PutItem on table ARN and Query on LevelScoreIndex ARN
+          - route logs to RankingFunctionLogGroup
+        mutable: change-with-constraints
+    Properties:
+      CodeUri: src/
+      Handler: ranking.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - arm64
+      MemorySize: 256
+      Timeout: 10
+      LoggingConfig:
+        LogFormat: Text
+        LogGroup: !Ref RankingFunctionLogGroup
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref RankingTable
+          GSI_NAME: LevelScoreIndex
+          ALLOWED_ORIGINS: !If
+            - HasCustomFrontendOrigin
+            - !Sub '${FrontendOrigin},http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173'
+            - 'http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173'
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: RankingTableItemReadWrite
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt RankingTable.Arn
+            - Sid: RankingGsiTop10Query
+              Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource: !Sub '${RankingTable.Arn}/index/LevelScoreIndex'
+      Events:
+        GetRanking:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RankingHttpApi
+            Path: /ranking
+            Method: GET
+        PostRanking:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RankingHttpApi
+            Path: /ranking
+            Method: POST
+
+  AlarmNotificationTopic:
+    Type: AWS::SNS::Topic
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: delivers Lambda error alarm emails; alias/aws/sns omitted (blocks cloudwatch.amazonaws.com KMS decrypt) & CMK omitted ($1/mo vs $5 budget, operational metric alerts only)
+        must:
+          - pair w/ AlarmNotificationTopicPolicy enforcing TLS & aws:SourceAccount
+        mutable: change-with-constraints
+    Properties:
+      TopicName: !Sub '${AWS::StackName}-alerts'
+      DisplayName: 'Devs vs Hackers Alerts'
+
+  AlarmNotificationTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: enforces HTTPS transport & grants CloudWatch Alarms publish w/ confused-deputy conditions while keeping account-owner management rights
+        must:
+          - keep aws:SecureTransport false deny & aws:SourceAccount condition on cloudwatch.amazonaws.com
+        mutable: review-required
+    Properties:
+      Topics:
+        - !Ref AlarmNotificationTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 'sns:*'
+            Resource: !Ref AlarmNotificationTopic
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+          - Sid: AllowAccountOwnerDefault
+            Effect: Allow
+            Principal:
+              AWS: '*'
+            Action:
+              - sns:GetTopicAttributes
+              - sns:SetTopicAttributes
+              - sns:AddPermission
+              - sns:RemovePermission
+              - sns:DeleteTopic
+              - sns:Subscribe
+              - sns:ListSubscriptionsByTopic
+              - sns:Publish
+            Resource: !Ref AlarmNotificationTopic
+            Condition:
+              StringEquals:
+                'AWS:SourceOwner': !Ref 'AWS::AccountId'
+          - Sid: AllowCloudWatchAlarmsPublish
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlarmNotificationTopic
+            Condition:
+              StringEquals:
+                'aws:SourceAccount': !Ref 'AWS::AccountId'
+              ArnLike:
+                'aws:SourceArn': !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:*'
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlarmNotificationTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: notifies via SNS if RankingFunction records >= 1 unhandled error in a 5-min window per spec; notBreaching avoids false alarms at idle
+        must:
+          - Period = 300, Threshold = 1, GreaterThanOrEqualToThreshold -> AlarmNotificationTopic
+        mutable: change-with-constraints
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-ranking-lambda-errors'
+      AlarmDescription: Dispara si RankingFunction registra >= 1 error en 5 minutos
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref RankingFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmNotificationTopic
+
+  MonthlyCostBudget:
+    Type: AWS::Budgets::Budget
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: account cost guardrail at USD 5/month w/ 80% ACTUAL threshold email alert per spec ($0 monitoring-only budget)
+        must:
+          - BudgetLimit = 5 USD MONTHLY; ACTUAL > 80% notification to AlertEmail
+        mutable: change-with-constraints
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-monthly-usd5'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 5
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the HTTP API (set as API_URL in frontend/public/config.js)
+    Value: !Sub 'https://${RankingHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+
+  RankingEndpoint:
+    Description: Full URL for the /ranking endpoint
+    Value: !Sub 'https://${RankingHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/ranking'
+
+  RankingTableNameOutput:
+    Description: Physical name of the DynamoDB ranking table
+    Value: !Ref RankingTable
+
+  RankingFunctionName:
+    Description: Physical name of the ranking Lambda function
+    Value: !Ref RankingFunction
+
+  AlarmTopicArn:
+    Description: ARN of the SNS topic receiving CloudWatch Lambda error notifications
+    Value: !Ref AlarmNotificationTopic
