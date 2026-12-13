@@ -47,6 +47,7 @@ export default function GameScreen({
   entities,
   sprites,
   isOrientationBlocked = false,
+  onSessionChange,
   onExitToMenu,
 }) {
   const maxLives = levelConfig?.lives ?? 5;
@@ -253,6 +254,7 @@ export default function GameScreen({
           levelId={levelId}
           levelConfig={levelConfig}
           entities={entities}
+          onSessionChange={onSessionChange}
           onRetry={handleRestart}
           onExitToMenu={onExitToMenu}
         />

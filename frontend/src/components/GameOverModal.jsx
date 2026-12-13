@@ -1,4 +1,23 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, {
+  useMemo,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
+import { RankingTable } from './RankingScreen.jsx';
+import {
+  getRanking,
+  submitRanking,
+  qualifiesForTop10,
+} from '../services/api.js';
+import {
+  getSession,
+  saveSessionNick,
+  sanitizeNick,
+  NICK_MIN_LENGTH,
+  NICK_MAX_LENGTH,
+} from '../services/playerSession.js';
 
 const LAST_TIP_KEY = 'dvh_last_tip_id';
 
@@ -48,6 +67,7 @@ export default function GameOverModal({
   levelId = '1',
   levelConfig = {},
   entities = {},
+  onSessionChange,
   onRetry,
   onExitToMenu,
 }) {
@@ -57,20 +77,18 @@ export default function GameOverModal({
   const formattedScore = String(Math.max(0, score)).padStart(6, '0');
   const levelName = levelConfig?.name || `Nivel ${levelId}`;
 
+  // --- Tarjeta educativa ---
   const tips = useMemo(() => extractTips(entities), [entities]);
-
   const [currentTip, setCurrentTip] = useState(() =>
     pickRandomTip(tips, readLastTipId())
   );
 
-  // Si las entidades cambian y aún no había tip, elegir uno
   useEffect(() => {
     if (!currentTip && tips.length > 0) {
       setCurrentTip(pickRandomTip(tips, readLastTipId()));
     }
   }, [tips, currentTip]);
 
-  // Persistir el último tip mostrado en sessionStorage para no repetirlo
   useEffect(() => {
     if (currentTip?.id) {
       writeLastTipId(currentTip.id);
@@ -80,6 +98,156 @@ export default function GameOverModal({
   const handleNextTip = useCallback(() => {
     setCurrentTip((prev) => pickRandomTip(tips, prev?.id));
   }, [tips]);
+
+  // --- Ranking Top 10 + Regla del Nick ---
+  const [rankingItems, setRankingItems] = useState([]);
+  const [rankingLoading, setRankingLoading] = useState(true);
+  const [rankingError, setRankingError] = useState(null);
+  const [rankingNotice, setRankingNotice] = useState('');
+  const [needsNick, setNeedsNick] = useState(false);
+  const [nickInput, setNickInput] = useState('');
+  const [nickError, setNickError] = useState('');
+  const [submittingNick, setSubmittingNick] = useState(false);
+  const [activePlayerId, setActivePlayerId] = useState(
+    () => getSession()?.playerId || null
+  );
+
+  const autoSubmittedRef = useRef(false);
+  const onSessionChangeRef = useRef(onSessionChange);
+  useEffect(() => {
+    onSessionChangeRef.current = onSessionChange;
+  }, [onSessionChange]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function evaluateTop10() {
+      setRankingLoading(true);
+      setRankingError(null);
+
+      try {
+        const currentTop = await getRanking(levelId);
+        if (cancelled) return;
+
+        const session = getSession();
+        if (onSessionChangeRef.current) {
+          onSessionChangeRef.current(session);
+        }
+
+        if (session) {
+          setActivePlayerId(session.playerId);
+          const existing = currentTop.find(
+            (item) => item.playerId === session.playerId
+          );
+
+          if (qualifiesForTop10(score, currentTop, session.playerId)) {
+            if (!autoSubmittedRef.current) {
+              autoSubmittedRef.current = true;
+              const res = await submitRanking({
+                level: levelId,
+                playerId: session.playerId,
+                nick: session.nick,
+                score,
+                result: status,
+              });
+              if (cancelled) return;
+              if (onSessionChangeRef.current) {
+                onSessionChangeRef.current(getSession());
+              }
+              setRankingItems(res.items);
+              setRankingNotice(
+                existing
+                  ? `¡Nuevo récord personal registrado como ${session.nick}!`
+                  : `¡Entraste al Top 10 como ${session.nick}!`
+              );
+            } else {
+              const refreshed = await getRanking(levelId);
+              if (!cancelled) setRankingItems(refreshed);
+            }
+          } else {
+            setRankingItems(currentTop);
+            if (existing) {
+              const bestFmt = String(existing.score).padStart(6, '0');
+              setRankingNotice(
+                `Tu mejor marca en este nivel (${bestFmt}) sigue en el Top 10.`
+              );
+            } else {
+              setRankingNotice('Puntaje fuera del Top 10 de este nivel.');
+            }
+          }
+        } else {
+          // No hay sesión vigente: pedir nick solo si califica al Top 10
+          setActivePlayerId(null);
+          setRankingItems(currentTop);
+          if (qualifiesForTop10(score, currentTop, null)) {
+            setNeedsNick(true);
+            setRankingNotice(
+              '¡Entraste al Top 10! Ingresá tu nick para guardar tu puntaje.'
+            );
+          } else {
+            setNeedsNick(false);
+            setRankingNotice('Puntaje fuera del Top 10 de este nivel.');
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('[GameOverModal] Error con el ranking:', err);
+          setRankingError(
+            err.message || 'No se pudo sincronizar el ranking del nivel.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setRankingLoading(false);
+        }
+      }
+    }
+
+    evaluateTop10();
+    return () => {
+      cancelled = true;
+    };
+  }, [levelId, score, status]);
+
+  const handleNickSubmit = async (e) => {
+    e.preventDefault();
+    const cleaned = sanitizeNick(nickInput);
+    if (cleaned.length < NICK_MIN_LENGTH) {
+      setNickError(`Ingresá al menos ${NICK_MIN_LENGTH} caracteres.`);
+      return;
+    }
+
+    setSubmittingNick(true);
+    setNickError('');
+    setRankingError(null);
+
+    try {
+      const newSession = saveSessionNick(cleaned);
+      setActivePlayerId(newSession.playerId);
+      if (onSessionChangeRef.current) {
+        onSessionChangeRef.current(newSession);
+      }
+
+      const res = await submitRanking({
+        level: levelId,
+        playerId: newSession.playerId,
+        nick: newSession.nick,
+        score,
+        result: status,
+      });
+
+      setRankingItems(res.items);
+      setNeedsNick(false);
+      setRankingNotice(
+        `¡Puntaje registrado en el Top 10 como ${newSession.nick}!`
+      );
+    } catch (err) {
+      console.error('[GameOverModal] Error guardando nick/puntaje:', err);
+      setNickError(err.message || 'No se pudo guardar el puntaje.');
+    } finally {
+      setSubmittingNick(false);
+    }
+  };
 
   return (
     <div
@@ -120,45 +288,110 @@ export default function GameOverModal({
           </div>
         </header>
 
-        {/* Tarjeta Educativa Aleatoria */}
-        {currentTip && (
-          <article
-            className="tip-card"
-            style={{ '--tip-accent': currentTip.accentColor }}
-            aria-live="polite"
-          >
-            <div className="tip-card__top">
-              <div className="tip-card__heading">
-                <span className="tip-card__badge">🛡️ CIBERSEGURIDAD</span>
-                <h3 className="tip-card__title">{currentTip.title}</h3>
+        {/* Cuerpo en 2 columnas en horizontal: Tarjeta Educativa + Top 10 */}
+        <div className="gameover-grid">
+          {currentTip && (
+            <article
+              className="tip-card"
+              style={{ '--tip-accent': currentTip.accentColor }}
+              aria-live="polite"
+            >
+              <div className="tip-card__top">
+                <div className="tip-card__heading">
+                  <span className="tip-card__badge">🛡️ CIBERSEGURIDAD</span>
+                  <h3 className="tip-card__title">{currentTip.title}</h3>
+                </div>
+
+                {tips.length > 1 && (
+                  <button
+                    type="button"
+                    className="tip-card__next-btn"
+                    onClick={handleNextTip}
+                  >
+                    Ver otro tip →
+                  </button>
+                )}
               </div>
 
-              {tips.length > 1 && (
+              <div className="tip-card__body tip-card__body--stacked">
+                <div className="tip-card__block">
+                  <span className="tip-card__label">¿QUÉ ES?</span>
+                  <p className="tip-card__text">{currentTip.whatIs}</p>
+                </div>
+
+                <div className="tip-card__block">
+                  <span className="tip-card__label tip-card__label--safe">
+                    ¿CÓMO EVITARLO?
+                  </span>
+                  <p className="tip-card__text">{currentTip.howToAvoid}</p>
+                </div>
+              </div>
+            </article>
+          )}
+
+          {/* Panel Top 10 del nivel */}
+          <div className="gameover-ranking-card">
+            <div className="gameover-ranking-card__top">
+              <span className="tip-card__badge">
+                🏅 TOP 10 · NIVEL {levelId} {starsDisplay}
+              </span>
+            </div>
+
+            {rankingNotice && !rankingError && (
+              <p
+                className={`gameover-ranking-notice ${
+                  needsNick ? 'is-highlight' : ''
+                }`}
+              >
+                {rankingNotice}
+              </p>
+            )}
+
+            {needsNick && (
+              <form className="gameover-nick-form" onSubmit={handleNickSubmit}>
+                <input
+                  type="text"
+                  className="cyber-input gameover-nick-input"
+                  value={nickInput}
+                  onChange={(e) => {
+                    setNickInput(e.target.value);
+                    if (nickError) setNickError('');
+                  }}
+                  maxLength={NICK_MAX_LENGTH}
+                  placeholder="Ingresá tu nick..."
+                  aria-label="Nick para el Top 10"
+                  disabled={submittingNick}
+                  autoFocus
+                />
                 <button
-                  type="button"
-                  className="tip-card__next-btn"
-                  onClick={handleNextTip}
+                  type="submit"
+                  className="cyber-btn cyber-btn--primary gameover-nick-submit"
+                  disabled={submittingNick}
                 >
-                  Ver otro tip →
+                  {submittingNick ? 'Guardando...' : 'Guardar'}
                 </button>
-              )}
-            </div>
+                {nickError && (
+                  <span className="gameover-nick-error" role="alert">
+                    {nickError}
+                  </span>
+                )}
+              </form>
+            )}
 
-            <div className="tip-card__body">
-              <div className="tip-card__block">
-                <span className="tip-card__label">¿QUÉ ES?</span>
-                <p className="tip-card__text">{currentTip.whatIs}</p>
-              </div>
-
-              <div className="tip-card__block">
-                <span className="tip-card__label tip-card__label--safe">
-                  ¿CÓMO EVITARLO?
-                </span>
-                <p className="tip-card__text">{currentTip.howToAvoid}</p>
-              </div>
-            </div>
-          </article>
-        )}
+            {rankingLoading ? (
+              <div className="ranking-feedback">Actualizando Top 10...</div>
+            ) : rankingError ? (
+              <div className="ranking-feedback is-error">{rankingError}</div>
+            ) : (
+              <RankingTable
+                items={rankingItems}
+                highlightPlayerId={activePlayerId}
+                compact
+                emptyMessage="Sin registros todavía en este nivel."
+              />
+            )}
+          </div>
+        </div>
 
         {/* Acciones principales */}
         <footer className="gameover-actions">
@@ -167,7 +400,7 @@ export default function GameOverModal({
             className="cyber-btn cyber-btn--primary"
             onClick={onRetry}
           >
-            Reintentar
+            Volver a jugar
           </button>
           <button
             type="button"

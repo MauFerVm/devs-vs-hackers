@@ -338,7 +338,7 @@ function drawHpBar(ctx, item, x, y) {
   }
 }
 
-function drawItemOverlays(ctx, item) {
+function drawItemOverlays(ctx, item, elapsed = 0) {
   const x = lanePosToX(item.pos);
   const y = laneCenterY(item.lane);
   const { WIDTH: w, HEIGHT: h } = ITEM_SIZE;
@@ -349,6 +349,25 @@ function drawItemOverlays(ctx, item) {
     ctx.fillStyle = '#FFFFFF';
     drawRoundedRect(ctx, Math.round(x - w / 2), Math.round(y - h / 2), w, h, 8);
     ctx.fill();
+    ctx.restore();
+  }
+
+  // Anillo pulsante para resaltar el objetivo en el tutorial
+  if (item.highlight) {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6);
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.45 * pulse;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#FACC15';
+    drawRoundedRect(
+      ctx,
+      Math.round(x - w / 2) - 5 - pulse * 3,
+      Math.round(y - h / 2) - 5 - pulse * 3,
+      w + 10 + pulse * 6,
+      h + 10 + pulse * 6,
+      12
+    );
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -399,6 +418,8 @@ export function createGameEngine({
   sprites,
   rng = Math.random,
   onChange = () => {},
+  scripted = false, // modo tutorial: sin spawns automáticos ni penalizaciones
+  onEvent = () => {}, // { type: 'arrived' | 'enemyHit' | 'enemyDestroyed' | 'goodClicked', item }
 }) {
   const level = levelConfig || {};
   const maxLives = level.lives ?? 5;
@@ -467,6 +488,15 @@ export function createGameEngine({
 
   /** Ítem que llegó al servidor. */
   function resolveArrival(item) {
+    if (scripted) {
+      setServerFx(
+        item.lane,
+        item.kind === 'good' ? '#34D399' : '#F43F5E',
+        item.kind === 'good' ? SERVER_FX_GOOD_SEC : SERVER_FX_BAD_SEC
+      );
+      onEvent({ type: 'arrived', item });
+      return;
+    }
     if (item.kind === 'good') {
       state.goodReceived += 1;
       state.score += item.pointsOnDeliver;
@@ -517,7 +547,7 @@ export function createGameEngine({
       if (state.status !== 'playing') break;
     }
 
-    if (state.status === 'playing') {
+    if (!scripted && state.status === 'playing') {
       const spawned = spawner.update(dt * 1000, state.items);
       if (spawned) state.items.push(spawned);
     }
@@ -563,9 +593,11 @@ export function createGameEngine({
       state.score += enemy.pointsPerClick;
       if (enemy.hp <= 0) {
         removeItem(enemy);
+        onEvent({ type: 'enemyDestroyed', item: enemy });
         addBurst(enemy, enemy.fallbackColor || '#FFFFFF');
       } else {
         enemy.flash = ITEM_FLASH_SEC;
+        onEvent({ type: 'enemyHit', item: enemy });
       }
       notify();
       return;
@@ -574,6 +606,7 @@ export function createGameEngine({
     const good = hitTest(x, y, 'good');
     if (good) {
       removeItem(good);
+      onEvent({ type: 'goodClicked', item: good });
       addBurst(good, '#F43F5E');
       state.goodReceived = Math.max(0, state.goodReceived - 1);
       notify();
@@ -586,7 +619,7 @@ export function createGameEngine({
 
     for (const item of state.items) {
       drawItem(ctx, item, sprites);
-      drawItemOverlays(ctx, item);
+      drawItemOverlays(ctx, item, state.elapsed);
     }
     for (const burst of state.bursts) drawBurst(ctx, burst);
   }
@@ -604,5 +637,22 @@ export function createGameEngine({
     notify(true);
   }
 
-  return { state, update, render, reset, handlePointer, getSnapshot };
+  /** Modo guionado: lanza un ítem concreto en un carril concreto (pos = 0). */
+  function spawnScripted(entityId, lane, { highlight = true } = {}) {
+    const item = spawner.createItem(entityId, lane);
+    if (!item) return null;
+    item.highlight = highlight;
+    state.items.push(item);
+    return item;
+  }
+
+  return {
+    state,
+    update,
+    render,
+    reset,
+    handlePointer,
+    getSnapshot,
+    spawnScripted,
+  };
 }

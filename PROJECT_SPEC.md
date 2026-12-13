@@ -155,8 +155,8 @@ devs-vs-hackers/
 
    * **Regla de Top 10:** entran al Top 10 tanto victorias (`🏆`) como derrotas (`💀`) si superan el 10.º puntaje del nivel (o hay menos de 10 registros).
 
-   * **Regla del Nick (24 hs):** si el jugador entra al Top 10 y **no tiene nick vigente**, se le pide ingresarlo una sola vez y se guarda en `localStorage` por 24 horas junto con un `playerId` (UUID). Si ya tiene nick vigente, envía el puntaje automáticamente.
-
+   * **Regla del Nick (expiración deslizante):** si el jugador entra al Top 10 y **no tiene nick vigente**, se le pide ingresarlo una sola vez y se guarda en `localStorage` junto con un `playerId` (UUID) usando la política de expiración deslizante de `SESSION_TTL_HOURS` (24 hs renovables). Si ya tiene nick vigente, envía el puntaje automáticamente y renueva la sesión.
+      
    * Muestra el Top 10 actualizado del nivel y botones **Volver a jugar** y **Menú**.
 
 6. **`RANKING`:**
@@ -219,6 +219,16 @@ Antes de lanzar un ítem en un carril, validar contra todos los ítems activos d
 * **Sistema de Sprites flexible:** cada entidad acepta un array `frames` de cualquier longitud (0, 1, 3, 4, 6...). Setear `ctx.imageSmoothingEnabled = false`.
 
   * **Fallback Fase 1:** si `frames` está vacío o la imagen no existe, dibujar un rectángulo redondeado del `fallbackColor` de la entidad con su `label` centrado y una barrita de HP arriba si `maxHp > 1`.
+
+### Sesión de Jugador (Expiración Deslizante)
+
+* Almacenamiento en `localStorage` bajo la clave `dvh_player_session` con formato `{ playerId, nick, expiresAt }`.
+* Usar una constante centralizada `SESSION_TTL_HOURS = 24` en `playerSession.js` para poder ajustar la duración fácilmente más adelante.
+* **Expiración deslizante (Sliding TTL):**
+  * Al cargar la app (`getSession()`): si existe sesión y `Date.now() < expiresAt`, se renueva automáticamente `expiresAt = Date.now() + SESSION_TTL_HOURS * 3600 * 1000`.
+  * Al guardar un puntaje en el ranking o cambiar el nick: se vuelve a renovar `expiresAt` por `SESSION_TTL_HOURS`.
+  * Si `Date.now() >= expiresAt`: la sesión caduca, se elimina de `localStorage` y, la próxima vez que el jugador entre al Top 10, se genera un nuevo `playerId` (UUID) y se pide el nick.
+* **Cambio manual de nick:** si el jugador edita su nick desde el menú mientras la sesión sigue vigente, se **conserva el mismo `playerId`** y se renueva `expiresAt` (evita duplicar filas del mismo jugador en el Top 10).
 
 ## 6. Contratos de Datos (JSON Externos)
 
@@ -410,7 +420,7 @@ Antes de lanzar un ítem en un carril, validar contra todos los ítems activos d
 
 ### Fase 2 — Tutorial, Sesión 24 hs y Ranking Mock
 * **Paso 2A — Tutorial Interactivo:** Implementar `TutorialScreen` reutilizando el `<canvas>` de 4 carriles con la secuencia guionada de 4 pasos (1 bueno → 1 malo de 1 clic → 1 malo de 3 clics → resumen y botón ¡A jugar!).
-* **Paso 2B — Sesión de Nick (24 hs) y Mock API:** Implementar `playerSession.js` (`playerId` UUID + nick con expiración de 24 hs en `localStorage`) y `api.js` con `USE_MOCK_API = true` simulando `GET /ranking?level=X` y `POST /ranking` (guardando solo el mejor puntaje por `playerId` y nivel).
+* **Paso 2B — Sesión de Nick (expiración deslizante) y Mock API:** Implementar `playerSession.js` (`playerId` UUID + nick en `localStorage` con expiración deslizante basada en `SESSION_TTL_HOURS = 24`, renovable al cargar la sesión, al guardar un puntaje y al editar el nick conservando `playerId`) y `api.js` con `USE_MOCK_API = true` simulando `GET /ranking?level=X` y `POST /ranking` (guardando solo el mejor puntaje por `playerId` y nivel).
 * **Paso 2C — Pantalla Ranking e Integración Top 10:** Crear `RankingScreen` con las 3 pestañas (⭐ / ⭐⭐ / ⭐⭐⭐) e íconos `🏆`/`💀`. Conectar `GameOverModal` para detectar ingreso al Top 10, pedir nick solo si no hay uno vigente y mostrar la tabla actualizada.
 
 ### Fase 3 — Backend AWS SAM y Despliegue en Producción

@@ -2,7 +2,10 @@ import React, { useState, useCallback, useEffect } from 'react';
 import LoadingScreen from './components/LoadingScreen';
 import MenuScreen from './components/MenuScreen';
 import GameScreen from './components/GameScreen';
+import TutorialScreen from './components/TutorialScreen';
+import RankingScreen from './components/RankingScreen';
 import RotateOverlay from './components/RotateOverlay';
+import { getSession, saveSessionNick } from './services/playerSession.js';
 
 function checkIsPortrait() {
   if (typeof window === 'undefined') return false;
@@ -13,6 +16,7 @@ export default function App() {
   const [screen, setScreen] = useState('LOADING');
   const [selectedLevel, setSelectedLevel] = useState('1');
   const [isPortrait, setIsPortrait] = useState(checkIsPortrait);
+  const [playerSession, setPlayerSession] = useState(() => getSession());
   const [assets, setAssets] = useState({
     levels: {},
     entities: {},
@@ -34,7 +38,18 @@ export default function App() {
 
   const handleLoadingComplete = useCallback((loadedAssets) => {
     setAssets(loadedAssets);
+    setPlayerSession(getSession());
     setScreen('MENU');
+  }, []);
+
+  const handleReturnToMenu = useCallback(() => {
+    setPlayerSession(getSession());
+    setScreen('MENU');
+  }, []);
+
+  const handleSaveNick = useCallback((newNick) => {
+    const updated = saveSessionNick(newNick);
+    setPlayerSession(updated);
   }, []);
 
   const currentLevel = assets.levels?.[selectedLevel];
@@ -55,6 +70,8 @@ export default function App() {
           onPlay={() => setScreen('PLAYING')}
           onTutorial={() => setScreen('TUTORIAL')}
           onRanking={() => setScreen('RANKING')}
+          activeNick={playerSession?.nick || null}
+          onSaveNick={handleSaveNick}
         />
       )}
 
@@ -65,34 +82,29 @@ export default function App() {
           entities={assets.entities}
           sprites={assets.sprites}
           isOrientationBlocked={isPortrait}
-          onExitToMenu={() => setScreen('MENU')}
+          onSessionChange={setPlayerSession}
+          onExitToMenu={handleReturnToMenu}
         />
       )}
 
-      {(screen === 'TUTORIAL' || screen === 'RANKING') && (
-        <main className="cyber-screen placeholder-screen">
-          <div className="cyber-bg-grid" aria-hidden="true" />
-          <section className="cyber-panel placeholder-panel">
-            <span className="menu-tag">// ESTADO: {screen}</span>
-            <h2 className="placeholder-title">
-              {screen === 'TUTORIAL' && 'Tutorial Interactivo'}
-              {screen === 'RANKING' && 'Ranking Top 10'}
-            </h2>
-            <p className="placeholder-desc">
-              {screen === 'TUTORIAL' &&
-                'Secuencia guionada en Canvas programada para el Paso 2A.'}
-              {screen === 'RANKING' &&
-                'Tabla Top 10 por nivel programada para el Paso 2C.'}
-            </p>
-            <button
-              type="button"
-              className="cyber-btn cyber-btn--secondary"
-              onClick={() => setScreen('MENU')}
-            >
-              ← Volver al Menú
-            </button>
-          </section>
-        </main>
+      {screen === 'TUTORIAL' && (
+        <TutorialScreen
+          levelConfig={assets.levels?.['1']}
+          entities={assets.entities}
+          sprites={assets.sprites}
+          isOrientationBlocked={isPortrait}
+          onStartGame={() => setScreen('PLAYING')}
+          onExitToMenu={handleReturnToMenu}
+        />
+      )}
+
+      {screen === 'RANKING' && (
+        <RankingScreen
+          levels={assets.levels}
+          initialLevel={selectedLevel}
+          currentPlayerId={playerSession?.playerId || null}
+          onExitToMenu={handleReturnToMenu}
+        />
       )}
     </>
   );

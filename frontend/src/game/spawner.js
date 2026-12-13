@@ -211,5 +211,11 @@ export function createSpawner({
     nextId = 1;
   }
 
-  return { update, reset };
+  /** Crea un \u00edtem concreto (usado por el modo guionado del tutorial). */
+  function createItem(entityId, lane) {
+    if (!defs[entityId]) return null;
+    return buildItem(entityId, lane);
+  }
+
+  return { update, reset, createItem };
 }

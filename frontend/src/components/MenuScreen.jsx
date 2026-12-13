@@ -1,4 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import {
+  NICK_MIN_LENGTH,
+  NICK_MAX_LENGTH,
+  sanitizeNick,
+} from '../services/playerSession.js';
 
 const LEVEL_KEYS = ['1', '2', '3'];
 const DEFAULT_GOALS = { '1': 10, '2': 20, '3': 30 };
@@ -16,13 +21,50 @@ export default function MenuScreen({
   onTutorial,
   onRanking,
   activeNick = null,
-  onChangeNick = null,
+  onSaveNick = null,
 }) {
+  const [isEditingNick, setIsEditingNick] = useState(false);
+  const [nickDraft, setNickDraft] = useState(activeNick || '');
+  const [nickError, setNickError] = useState('');
+
+  useEffect(() => {
+    setNickDraft(activeNick || '');
+    if (!activeNick) {
+      setIsEditingNick(false);
+    }
+  }, [activeNick]);
+
   const currentLevelData = levels[selectedLevel] || {};
   const currentGoal =
     currentLevelData.goalGoodItems ?? DEFAULT_GOALS[selectedLevel] ?? 10;
   const currentName =
     currentLevelData.name ?? DEFAULT_NAMES[selectedLevel] ?? '';
+
+  const handleOpenEdit = () => {
+    setNickDraft(activeNick || '');
+    setNickError('');
+    setIsEditingNick(true);
+  };
+
+  const handleCancelEdit = () => {
+    setNickDraft(activeNick || '');
+    setNickError('');
+    setIsEditingNick(false);
+  };
+
+  const handleSubmitNick = (e) => {
+    e.preventDefault();
+    const cleaned = sanitizeNick(nickDraft);
+    if (cleaned.length < NICK_MIN_LENGTH) {
+      setNickError(`Mínimo ${NICK_MIN_LENGTH} caracteres.`);
+      return;
+    }
+    if (onSaveNick) {
+      onSaveNick(cleaned);
+    }
+    setNickError('');
+    setIsEditingNick(false);
+  };
 
   return (
     <main className="cyber-screen menu-screen">
@@ -43,21 +85,54 @@ export default function MenuScreen({
           </p>
         </header>
 
-        {activeNick && (
+        {activeNick && !isEditingNick && (
           <div className="menu-nick-badge">
             <span>
               Agente activo: <strong>{activeNick}</strong>
             </span>
-            {onChangeNick && (
+            {onSaveNick && (
               <button
                 type="button"
                 className="menu-nick-change"
-                onClick={onChangeNick}
+                onClick={handleOpenEdit}
               >
                 Cambiar
               </button>
             )}
           </div>
+        )}
+
+        {activeNick && isEditingNick && (
+          <form className="menu-nick-editor" onSubmit={handleSubmitNick}>
+            <input
+              type="text"
+              className="cyber-input menu-nick-input"
+              value={nickDraft}
+              onChange={(e) => {
+                setNickDraft(e.target.value);
+                if (nickError) setNickError('');
+              }}
+              maxLength={NICK_MAX_LENGTH}
+              placeholder="Tu nick..."
+              aria-label="Editar nick"
+              autoFocus
+            />
+            <button type="submit" className="menu-nick-btn menu-nick-btn--save">
+              Guardar
+            </button>
+            <button
+              type="button"
+              className="menu-nick-btn menu-nick-btn--cancel"
+              onClick={handleCancelEdit}
+            >
+              Cancelar
+            </button>
+            {nickError && (
+              <span className="menu-nick-error" role="alert">
+                {nickError}
+              </span>
+            )}
+          </form>
         )}
 
         <div className="difficulty-section">
