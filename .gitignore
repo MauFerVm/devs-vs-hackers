@@ -6,6 +6,7 @@ dist-ssr/
 
 # AWS SAM y variables sensibles
 .aws-sam/
+samconfig.toml
 .env
 .env.*
 

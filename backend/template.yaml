@@ -54,22 +54,17 @@ Resources:
         mutable: change-with-constraints
     Properties:
       CorsConfiguration:
-        AllowOrigins: !If
-          - HasCustomFrontendOrigin
-          - - !Ref FrontendOrigin
-            - 'http://localhost:5173'
-            - 'http://localhost:4173'
-            - 'http://127.0.0.1:5173'
-          - - 'http://localhost:5173'
-            - 'http://localhost:4173'
-            - 'http://127.0.0.1:5173'
+        AllowOrigins:
+          - 'http://localhost:5173'
+          - 'http://localhost:4173'
+          - 'http://127.0.0.1:5173'
         AllowMethods:
           - GET
           - POST
           - OPTIONS
         AllowHeaders:
-          - Content-Type
-          - Accept
+          - content-type
+          - accept
         MaxAge: 600
       DefaultRouteSettings:
         ThrottlingBurstLimit: 50
@@ -212,7 +207,7 @@ Resources:
           - Sid: DenyInsecureTransport
             Effect: Deny
             Principal: '*'
-            Action: 'sns:*'
+            Action: 'sns:Publish'
             Resource: !Ref AlarmNotificationTopic
             Condition:
               Bool:
