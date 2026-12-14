@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Devs vs Hackers serverless ranking backend -- HTTP API, arm64 Node.js 22 Lambda,
-  on-demand DynamoDB with LevelScoreIndex GSI, 7-day CloudWatch Logs, SNS error
-  alarm, and USD 5/month AWS Budget
+  Devs vs Hackers serverless stack -- private S3 + CloudFront OAC static frontend,
+  HTTP API, arm64 Node.js 22 Lambda, on-demand DynamoDB with LevelScoreIndex GSI,
+  7-day CloudWatch Logs, SNS error alarm, and USD 5/month AWS Budget
 
 Metadata:
   AWSToolsMetrics:
@@ -58,6 +58,7 @@ Resources:
           - 'http://localhost:5173'
           - 'http://localhost:4173'
           - 'http://127.0.0.1:5173'
+          - !Sub "https://${FrontendDistribution.DomainName}"
         AllowMethods:
           - GET
           - POST
@@ -300,6 +301,112 @@ Resources:
             - SubscriptionType: EMAIL
               Address: !Ref AlertEmail
 
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: private static frontend bucket (Vite build, JSON config, sprites); SSE-S3 AES256 ($0 KMS fee, OAC compatible); no WebsiteConfiguration or versioning (deterministic rebuilds from git)
+        must:
+          - keep all 4 PublicAccessBlockConfiguration flags true; no public ACLs or WebsiteConfiguration
+          - preserve Retain policies against accidental bucket/object loss
+        mutable: change-with-constraints
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  FrontendOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: SigV4 OAC over legacy OAI so CloudFront signs all origin reads to private FrontendBucket
+        must:
+          - OriginAccessControlOriginType = s3, SigningBehavior = always, SigningProtocol = sigv4
+        mutable: change-with-constraints
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-frontend-oac'
+        Description: !Sub 'OAC for ${AWS::StackName} private S3 frontend bucket'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: HTTPS CDN over private S3 w/ OAC, PriceClass_100 for cost control, managed CachingOptimized policy; no 404->index.html rewrite so missing JSON/sprites fail visibly instead of returning HTML
+        must:
+          - S3OriginConfig.OriginAccessIdentity = "" when OriginAccessControlId is set
+          - ViewerProtocolPolicy = redirect-to-https; do NOT map 404 to index.html
+        mutable: change-with-constraints
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: FrontendS3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+            OriginAccessControlId: !GetAtt FrontendOAC.Id
+        DefaultCacheBehavior:
+          TargetOriginId: FrontendS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: grants CloudFront OAC read-only s3:GetObject scoped to FrontendDistribution ARN & denies non-HTTPS access
+        must:
+          - allow only s3:GetObject for cloudfront.amazonaws.com conditioned on AWS:SourceArn of FrontendDistribution
+          - keep aws:SecureTransport false deny
+        mutable: review-required
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt FrontendBucket.Arn
+              - !Sub '${FrontendBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+          - Sid: AllowCloudFrontOACReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                'AWS:SourceArn': !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}'
+
 Outputs:
   ApiUrl:
     Description: Base URL of the HTTP API (set as API_URL in frontend/public/config.js)
@@ -320,3 +427,15 @@ Outputs:
   AlarmTopicArn:
     Description: ARN of the SNS topic receiving CloudWatch Lambda error notifications
     Value: !Ref AlarmNotificationTopic
+
+  FrontendBucketName:
+    Description: Physical name of the private S3 bucket hosting the static frontend
+    Value: !Ref FrontendBucket
+
+  CloudFrontDistributionId:
+    Description: ID of the CloudFront distribution serving the frontend over HTTPS
+    Value: !Ref FrontendDistribution
+
+  FrontendUrl:
+    Description: Public HTTPS URL of the CloudFront distribution
+    Value: !Sub "https://${FrontendDistribution.DomainName}"

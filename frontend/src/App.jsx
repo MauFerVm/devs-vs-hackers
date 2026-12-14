@@ -6,6 +6,7 @@ import TutorialScreen from './components/TutorialScreen';
 import RankingScreen from './components/RankingScreen';
 import RotateOverlay from './components/RotateOverlay';
 import { getSession, saveSessionNick } from './services/playerSession.js';
+import { isCoarsePointer, tryEnterFullscreen } from './utils/fullscreen.js';
 
 function checkIsPortrait() {
   if (typeof window === 'undefined') return false;
@@ -52,6 +53,13 @@ export default function App() {
     setPlayerSession(updated);
   }, []);
 
+  const handleStartGame = useCallback(() => {
+    if (isCoarsePointer()) {
+      tryEnterFullscreen();
+    }
+    setScreen('PLAYING');
+  }, []);
+
   const currentLevel = assets.levels?.[selectedLevel];
 
   return (
@@ -67,7 +75,7 @@ export default function App() {
           levels={assets.levels}
           selectedLevel={selectedLevel}
           onSelectLevel={setSelectedLevel}
-          onPlay={() => setScreen('PLAYING')}
+          onPlay={handleStartGame}
           onTutorial={() => setScreen('TUTORIAL')}
           onRanking={() => setScreen('RANKING')}
           activeNick={playerSession?.nick || null}
@@ -93,7 +101,7 @@ export default function App() {
           entities={assets.entities}
           sprites={assets.sprites}
           isOrientationBlocked={isPortrait}
-          onStartGame={() => setScreen('PLAYING')}
+          onStartGame={handleStartGame}
           onExitToMenu={handleReturnToMenu}
         />
       )}

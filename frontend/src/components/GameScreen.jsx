@@ -12,6 +12,11 @@ import {
   createGameEngine,
   startGameLoop,
 } from '../game/engine.js';
+import {
+  isFullscreenActive,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from '../utils/fullscreen.js';
 
 function ShieldIcon({ active }) {
   return (
@@ -62,6 +67,9 @@ export default function GameScreen({
     status: 'playing',
   });
   const [isPaused, setIsPaused] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(isFullscreenActive);
+
+  useEffect(() => subscribeFullscreenChange(setIsFullscreen), []);
 
   const canvasRef = useRef(null);
 
@@ -181,6 +189,17 @@ export default function GameScreen({
           >
             {starsDisplay}
           </div>
+
+          <button
+            type="button"
+            className={`hud-pause-btn hud-fullscreen-btn ${isFullscreen ? 'is-active' : ''}`}
+            onClick={() => toggleFullscreen()}
+            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          >
+            ⛶
+          </button>
 
           <button
             type="button"

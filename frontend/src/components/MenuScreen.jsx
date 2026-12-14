@@ -4,6 +4,11 @@ import {
   NICK_MAX_LENGTH,
   sanitizeNick,
 } from '../services/playerSession.js';
+import {
+  isFullscreenActive,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from '../utils/fullscreen.js';
 
 const LEVEL_KEYS = ['1', '2', '3'];
 const DEFAULT_GOALS = { '1': 10, '2': 20, '3': 30 };
@@ -26,6 +31,9 @@ export default function MenuScreen({
   const [isEditingNick, setIsEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(activeNick || '');
   const [nickError, setNickError] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(isFullscreenActive);
+
+  useEffect(() => subscribeFullscreenChange(setIsFullscreen), []);
 
   useEffect(() => {
     setNickDraft(activeNick || '');
@@ -71,6 +79,17 @@ export default function MenuScreen({
       <div className="cyber-bg-grid" aria-hidden="true" />
 
       <section className="cyber-panel menu-panel">
+        <button
+          type="button"
+          className={`fullscreen-icon-btn menu-fullscreen-btn ${isFullscreen ? 'is-active' : ''}`}
+          onClick={() => toggleFullscreen()}
+          aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          aria-pressed={isFullscreen}
+          title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+        >
+          ⛶
+        </button>
+
         <header className="menu-header">
           <span className="menu-tag">// CYBER DEFENSE ARCADE</span>
           <h1 className="menu-title">
