@@ -9,6 +9,11 @@ import {
   subscribeFullscreenChange,
   toggleFullscreen,
 } from '../utils/fullscreen.js';
+import {
+  isMuted,
+  subscribeMuteChange,
+  toggleMute,
+} from '../services/audio.js';
 
 const LEVEL_KEYS = ['1', '2', '3'];
 const DEFAULT_GOALS = { '1': 10, '2': 20, '3': 30 };
@@ -32,8 +37,10 @@ export default function MenuScreen({
   const [nickDraft, setNickDraft] = useState(activeNick || '');
   const [nickError, setNickError] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(isFullscreenActive);
+  const [muted, setMutedState] = useState(isMuted);
 
   useEffect(() => subscribeFullscreenChange(setIsFullscreen), []);
+  useEffect(() => subscribeMuteChange(setMutedState), []);
 
   useEffect(() => {
     setNickDraft(activeNick || '');
@@ -79,16 +86,28 @@ export default function MenuScreen({
       <div className="cyber-bg-grid" aria-hidden="true" />
 
       <section className="cyber-panel menu-panel">
-        <button
-          type="button"
-          className={`fullscreen-icon-btn menu-fullscreen-btn ${isFullscreen ? 'is-active' : ''}`}
-          onClick={() => toggleFullscreen()}
-          aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-          aria-pressed={isFullscreen}
-          title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-        >
-          ⛶
-        </button>
+        <div className="menu-corner-controls">
+          <button
+            type="button"
+            className={`fullscreen-icon-btn ${muted ? 'is-muted' : ''}`}
+            onClick={() => toggleMute()}
+            aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
+            aria-pressed={muted}
+            title={muted ? 'Activar sonido' : 'Silenciar sonido'}
+          >
+            {muted ? '\u{1F507}' : '\u{1F50A}'}
+          </button>
+          <button
+            type="button"
+            className={`fullscreen-icon-btn ${isFullscreen ? 'is-active' : ''}`}
+            onClick={() => toggleFullscreen()}
+            aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          >
+            ⛶
+          </button>
+        </div>
 
         <header className="menu-header">
           <span className="menu-tag">// CYBER DEFENSE ARCADE</span>

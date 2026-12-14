@@ -501,10 +501,12 @@ export function createGameEngine({
       state.goodReceived += 1;
       state.score += item.pointsOnDeliver;
       setServerFx(item.lane, '#34D399', SERVER_FX_GOOD_SEC);
+      onEvent({ type: 'goodSaved', item });
     } else {
       state.lives = Math.max(0, state.lives - 1);
       state.score = Math.max(0, state.score - serverHitPenalty);
       setServerFx(item.lane, '#F43F5E', SERVER_FX_BAD_SEC);
+      onEvent({ type: 'serverHit', item });
     }
     checkEnd();
   }

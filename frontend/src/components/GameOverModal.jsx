@@ -18,6 +18,7 @@ import {
   NICK_MIN_LENGTH,
   NICK_MAX_LENGTH,
 } from '../services/playerSession.js';
+import { playDefeat, playVictory } from '../services/audio.js';
 
 const LAST_TIP_KEY = 'dvh_last_tip_id';
 
@@ -113,10 +114,22 @@ export default function GameOverModal({
   );
 
   const autoSubmittedRef = useRef(false);
+  const endSoundPlayedRef = useRef(false);
   const onSessionChangeRef = useRef(onSessionChange);
   useEffect(() => {
     onSessionChangeRef.current = onSessionChange;
   }, [onSessionChange]);
+
+  // Reproduce el sonido de fin de partida una sola vez al abrir el modal
+  useEffect(() => {
+    if (endSoundPlayedRef.current) return;
+    endSoundPlayedRef.current = true;
+    if (status === 'victory') {
+      playVictory();
+    } else {
+      playDefeat();
+    }
+  }, [status]);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +145,15 @@ export default function GameOverModal({
         const session = getSession();
         if (onSessionChangeRef.current) {
           onSessionChangeRef.current(session);
+        }
+
+        const normalizedScore = Math.floor(Number(score) || 0);
+        if (normalizedScore <= 0) {
+          setActivePlayerId(session?.playerId || null);
+          setNeedsNick(false);
+          setRankingItems(currentTop);
+          setRankingNotice('Sumá al menos 1 punto para ingresar al Top 10');
+          return;
         }
 
         if (session) {
@@ -211,6 +233,11 @@ export default function GameOverModal({
 
   const handleNickSubmit = async (e) => {
     e.preventDefault();
+    if (Math.floor(Number(score) || 0) <= 0) {
+      setNeedsNick(false);
+      setRankingNotice('Sumá al menos 1 punto para ingresar al Top 10');
+      return;
+    }
     const cleaned = sanitizeNick(nickInput);
     if (cleaned.length < NICK_MIN_LENGTH) {
       setNickError(`Ingresá al menos ${NICK_MIN_LENGTH} caracteres.`);

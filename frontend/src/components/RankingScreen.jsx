@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { getRanking } from '../services/api.js';
+import {
+  isMuted,
+  subscribeMuteChange,
+  toggleMute,
+} from '../services/audio.js';
 
 const TABS = [
   { level: '1', stars: '⭐', label: 'Nivel 1' },
@@ -92,6 +97,9 @@ export default function RankingScreen({
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [muted, setMutedState] = useState(isMuted);
+
+  useEffect(() => subscribeMuteChange(setMutedState), []);
 
   const loadLevelRanking = useCallback(async (lvl) => {
     setLoading(true);
@@ -144,13 +152,25 @@ export default function RankingScreen({
             <span className="menu-tag">// HALL OF FAME</span>
             <h1 className="ranking-title">RANKING TOP 10</h1>
           </div>
-          <button
-            type="button"
-            className="cyber-btn cyber-btn--secondary ranking-back-btn"
-            onClick={onExitToMenu}
-          >
-            ← Menú
-          </button>
+          <div className="ranking-header__actions">
+            <button
+              type="button"
+              className={`fullscreen-icon-btn ${muted ? 'is-muted' : ''}`}
+              onClick={() => toggleMute()}
+              aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
+              aria-pressed={muted}
+              title={muted ? 'Activar sonido' : 'Silenciar sonido'}
+            >
+              {muted ? '\u{1F507}' : '\u{1F50A}'}
+            </button>
+            <button
+              type="button"
+              className="cyber-btn cyber-btn--secondary ranking-back-btn"
+              onClick={onExitToMenu}
+            >
+              ← Menú
+            </button>
+          </div>
         </header>
 
         {/* Pestañas: ⭐ Nivel 1 | ⭐⭐ Nivel 2 | ⭐⭐⭐ Nivel 3 */}

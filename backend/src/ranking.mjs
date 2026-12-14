@@ -174,12 +174,17 @@ function validateSubmissionPayload(body) {
         ? Number(body.score)
         : Number.NaN;
 
-  if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > MAX_SCORE) {
+  if (
+    !Number.isFinite(rawScore) ||
+    !Number.isInteger(rawScore) ||
+    rawScore <= 0 ||
+    rawScore > MAX_SCORE
+  ) {
     throw new ValidationError(
-      `Campo "score" invalido. Debe ser un numero entre 0 y ${MAX_SCORE}.`
+      `Campo "score" invalido. Debe ser un numero entero mayor a 0 y menor o igual a ${MAX_SCORE}.`
     );
   }
-  const numericScore = Math.floor(rawScore);
+  const numericScore = rawScore;
 
   if (body.result !== undefined && !VALID_RESULTS.has(body.result)) {
     throw new ValidationError(

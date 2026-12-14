@@ -71,7 +71,10 @@ function sortRankingDesc(list) {
  * mismo `playerId` ya figuraba en el Top 10).
  */
 export function qualifiesForTop10(score, topItems = [], playerId = null) {
-  const numericScore = Math.max(0, Math.floor(Number(score) || 0));
+  const numericScore = Math.floor(Number(score) || 0);
+  if (!Number.isFinite(numericScore) || numericScore <= 0) {
+    return false;
+  }
   const sorted = sortRankingDesc(topItems).slice(0, TOP_LIMIT);
 
   if (playerId) {
@@ -135,9 +138,13 @@ export async function submitRanking({
   const levelKey = normalizeLevel(level);
   const cleanPlayerId = String(playerId ?? '').trim();
   const cleanNick = sanitizeNick(nick);
-  const numericScore = Math.max(0, Math.floor(Number(score) || 0));
+  const rawScore = Number(score);
+  const numericScore = Number.isFinite(rawScore) ? Math.floor(rawScore) : 0;
   const normalizedResult = result === 'victory' ? 'victory' : 'defeat';
 
+  if (numericScore <= 0) {
+    throw new Error('El puntaje debe ser mayor a 0 para registrarse en el ranking.');
+  }
   if (!cleanPlayerId) {
     throw new Error('playerId es obligatorio para registrar un puntaje.');
   }

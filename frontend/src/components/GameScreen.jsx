@@ -17,6 +17,13 @@ import {
   subscribeFullscreenChange,
   toggleFullscreen,
 } from '../utils/fullscreen.js';
+import {
+  isMuted,
+  playGoodSaved,
+  playServerHit,
+  subscribeMuteChange,
+  toggleMute,
+} from '../services/audio.js';
 
 function ShieldIcon({ active }) {
   return (
@@ -68,15 +75,26 @@ export default function GameScreen({
   });
   const [isPaused, setIsPaused] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(isFullscreenActive);
+  const [muted, setMutedState] = useState(isMuted);
 
   useEffect(() => subscribeFullscreenChange(setIsFullscreen), []);
+  useEffect(() => subscribeMuteChange(setMutedState), []);
 
   const canvasRef = useRef(null);
 
   // Un engine nuevo por nivel (o si cambian las definiciones cargadas)
   const engine = useMemo(
     () =>
-      createGameEngine({ levelConfig, entities, sprites, onChange: setHud }),
+      createGameEngine({
+        levelConfig,
+        entities,
+        sprites,
+        onChange: setHud,
+        onEvent: (ev) => {
+          if (ev.type === 'goodSaved') playGoodSaved();
+          else if (ev.type === 'serverHit') playServerHit();
+        },
+      }),
     [levelConfig, entities, sprites]
   );
 
@@ -189,6 +207,17 @@ export default function GameScreen({
           >
             {starsDisplay}
           </div>
+
+          <button
+            type="button"
+            className={`hud-pause-btn hud-fullscreen-btn ${muted ? 'is-muted' : ''}`}
+            onClick={() => toggleMute()}
+            aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
+            aria-pressed={muted}
+            title={muted ? 'Activar sonido' : 'Silenciar sonido'}
+          >
+            {muted ? '\u{1F507}' : '\u{1F50A}'}
+          </button>
 
           <button
             type="button"
