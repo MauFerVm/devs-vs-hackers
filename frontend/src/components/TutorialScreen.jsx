@@ -27,7 +27,7 @@ const STEPS = [
     entityId: 'mail_virus',
     lane: 2,
     title: 'Enemigo de 1 clic',
-    text: 'Esto es malware (borde punteado). Hacé clic o tocalo para destruirlo antes de que llegue al servidor.',
+    text: 'Esto es malware (correo phishing). Hacé clic o tocalo para destruirlo antes de que llegue al servidor.',
   },
   {
     entityId: 'ransomware',

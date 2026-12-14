@@ -6,8 +6,8 @@
     "hp": 1,
     "pointsOnDeliver": 2,
     "fallbackColor": "#38BDF8",
-    "fps": 4,
-    "frames": []
+    "fps": 2,
+    "frames": ["/sprites/file_good_1.png", "/sprites/file_good_2.png"]
   },
   "mail_good": {
     "kind": "good",
@@ -16,8 +16,8 @@
     "hp": 1,
     "pointsOnDeliver": 2,
     "fallbackColor": "#34D399",
-    "fps": 4,
-    "frames": []
+    "fps": 2,
+    "frames": ["/sprites/mail_good_1.png", "/sprites/mail_good_2.png"]
   },
   "mail_virus": {
     "kind": "bad",
@@ -27,8 +27,8 @@
     "pointsPerClick": 2,
     "weight": 35,
     "fallbackColor": "#F43F5E",
-    "fps": 6,
-    "frames": [],
+    "fps": 3,
+    "frames": ["/sprites/mail_virus_1.png", "/sprites/mail_virus_2.png"],
     "tip": {
       "title": "Phishing",
       "whatIs": "Correos o mensajes falsos que imitan a bancos, empresas o servicios para robar tus contraseñas.",
@@ -43,8 +43,8 @@
     "pointsPerClick": 2,
     "weight": 35,
     "fallbackColor": "#FB7185",
-    "fps": 6,
-    "frames": [],
+    "fps": 3,
+    "frames": ["/sprites/file_trojan_1.png", "/sprites/file_trojan_2.png"],
     "tip": {
       "title": "Troyano",
       "whatIs": "Un programa malicioso disfrazado de archivo o app inofensiva, como una factura o un juego gratis.",
@@ -59,8 +59,8 @@
     "pointsPerClick": 2,
     "weight": 25,
     "fallbackColor": "#A855F7",
-    "fps": 6,
-    "frames": [],
+    "fps": 3,
+    "frames": ["/sprites/spyware_1.png", "/sprites/spyware_2.png"],
     "tip": {
       "title": "Spyware",
       "whatIs": "Software que se instala en silencio para espiar lo que escribís, tus contraseñas o tu actividad.",
@@ -75,8 +75,8 @@
     "pointsPerClick": 5,
     "weight": 20,
     "fallbackColor": "#FACC15",
-    "fps": 8,
-    "frames": [],
+    "fps": 4,
+    "frames": ["/sprites/worm_fast_1.png", "/sprites/worm_fast_2.png"],
     "tip": {
       "title": "Gusano (Worm)",
       "whatIs": "Un virus capaz de copiarse y propagarse solo muy rápido por toda una red sin que hagas clic en nada.",
@@ -91,8 +91,8 @@
     "pointsPerClick": 4,
     "weight": 15,
     "fallbackColor": "#FF6B00",
-    "fps": 6,
-    "frames": [],
+    "fps": 3,
+    "frames": ["/sprites/ransomware_1.png", "/sprites/ransomware_2.png"],
     "tip": {
       "title": "Ransomware",
       "whatIs": "Un ataque que bloquea y cifra todos tus archivos y te exige dinero para devolvértelos.",
@@ -107,8 +107,8 @@
     "pointsPerClick": 5,
     "weight": 10,
     "fallbackColor": "#FF1F8E",
-    "fps": 8,
-    "frames": [],
+    "fps": 4,
+    "frames": ["/sprites/ddos_heavy_1.png", "/sprites/ddos_heavy_2.png"],
     "tip": {
       "title": "Ataque DDoS",
       "whatIs": "Miles de pedidos falsos enviados al mismo tiempo para saturar un servidor y dejar un sitio fuera de servicio.",

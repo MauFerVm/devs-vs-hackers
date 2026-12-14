@@ -49,6 +49,12 @@ function extractTips(entities) {
       whatIs: def.tip.whatIs || '',
       howToAvoid: def.tip.howToAvoid || '',
       accentColor: def.fallbackColor || '#22D3EE',
+      frames: Array.isArray(def.frames)
+        ? def.frames.filter(
+            (src) => typeof src === 'string' && src.trim().length > 0
+          )
+        : [],
+      fps: Number(def.fps) > 0 ? Number(def.fps) : 3,
     }));
 }
 
@@ -83,6 +89,8 @@ export default function GameOverModal({
   const [currentTip, setCurrentTip] = useState(() =>
     pickRandomTip(tips, readLastTipId())
   );
+  const [tipFrameIdx, setTipFrameIdx] = useState(0);
+  const [spriteFailed, setSpriteFailed] = useState(false);
 
   useEffect(() => {
     if (!currentTip && tips.length > 0) {
@@ -95,6 +103,26 @@ export default function GameOverModal({
       writeLastTipId(currentTip.id);
     }
   }, [currentTip]);
+
+  useEffect(() => {
+    setTipFrameIdx(0);
+    setSpriteFailed(false);
+
+    const frames = currentTip?.frames;
+    if (!frames || frames.length <= 1) return undefined;
+
+    const intervalMs = Math.max(100, Math.round(1000 / (currentTip.fps || 3)));
+    const timerId = window.setInterval(() => {
+      setTipFrameIdx((prev) => (prev + 1) % frames.length);
+    }, intervalMs);
+
+    return () => window.clearInterval(timerId);
+  }, [currentTip]);
+
+  const tipSpriteSrc =
+    currentTip?.frames?.length && !spriteFailed
+      ? currentTip.frames[tipFrameIdx % currentTip.frames.length]
+      : null;
 
   const handleNextTip = useCallback(() => {
     setCurrentTip((prev) => pickRandomTip(tips, prev?.id));
@@ -324,9 +352,21 @@ export default function GameOverModal({
               aria-live="polite"
             >
               <div className="tip-card__top">
-                <div className="tip-card__heading">
-                  <span className="tip-card__badge">🛡️ CIBERSEGURIDAD</span>
-                  <h3 className="tip-card__title">{currentTip.title}</h3>
+                <div className="tip-card__identity">
+                  {tipSpriteSrc && (
+                    <div className="tip-card__sprite-box" aria-hidden="true">
+                      <img
+                        src={tipSpriteSrc}
+                        alt=""
+                        className="tip-card__sprite"
+                        onError={() => setSpriteFailed(true)}
+                      />
+                    </div>
+                  )}
+                  <div className="tip-card__heading">
+                    <span className="tip-card__badge">🛡️ CIBERSEGURIDAD</span>
+                    <h3 className="tip-card__title">{currentTip.title}</h3>
+                  </div>
                 </div>
 
                 {tips.length > 1 && (

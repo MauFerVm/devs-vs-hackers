@@ -1,14 +1,29 @@
 /**
  * Precarga levels.json, entities.json y todos los sprites declarados en `frames`.
- * Reporta porcentaje (0 a 100) mediante `onProgress(percent)`.
+ * Mantiene una cache en memoria por URL para no recargar imagenes en cada spawn
+ * y reporta porcentaje (0 a 100) mediante `onProgress(percent)`.
  */
 
+const spriteCache = new Map();
+
 function loadImage(src) {
+  const cached = spriteCache.get(src);
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    return Promise.resolve({ src, img: cached, ok: true });
+  }
+
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve({ src, img, ok: true });
+    img.onload = () => {
+      if (img.naturalWidth > 0) {
+        spriteCache.set(src, img);
+        resolve({ src, img, ok: true });
+      } else {
+        resolve({ src, img: null, ok: false });
+      }
+    };
     img.onerror = () => {
-      console.warn(`[assets] No se pudo cargar el sprite: ${src}. Se usará fallback.`);
+      console.warn(`[assets] No se pudo cargar el sprite: ${src}. Se usara fallback.`);
       resolve({ src, img: null, ok: false });
     };
     img.src = src;

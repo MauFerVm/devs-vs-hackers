@@ -27,6 +27,9 @@ export const BOARD_LAYOUT = {
 };
 
 export const ITEM_SIZE = { WIDTH: 68, HEIGHT: 56 };
+export const SPRITE_DRAW_SIZE = 64;
+
+const DARK_SPRITE_IDS = new Set(['spyware', 'ransomware', 'ddos_heavy']);
 
 /** Convierte progreso lógico `pos` a coordenada X del canvas (derecha → izquierda). */
 export function lanePosToX(pos) {
@@ -232,11 +235,34 @@ function textColorFor(hex) {
   return luminance > 0.6 ? '#050816' : '#FFFFFF';
 }
 
+function isImageReady(img) {
+  return Boolean(img && img.complete && img.naturalWidth > 0);
+}
+
 function getSpriteFrame(item, sprites) {
-  if (!item.frames.length || !sprites) return null;
+  if (!item.frames || !item.frames.length || !sprites) return null;
   const index = Math.floor(item.age * (item.fps || 4)) % item.frames.length;
-  const img = sprites[item.frames[index]];
-  return img || null;
+  const current = sprites[item.frames[index]];
+  if (isImageReady(current)) return current;
+
+  for (const framePath of item.frames) {
+    const candidate = sprites[framePath];
+    if (isImageReady(candidate)) return candidate;
+  }
+  return null;
+}
+
+function getItemDrawBox(img) {
+  if (!img) {
+    return { w: ITEM_SIZE.WIDTH, h: ITEM_SIZE.HEIGHT };
+  }
+  const natW = img.naturalWidth || SPRITE_DRAW_SIZE;
+  const natH = img.naturalHeight || SPRITE_DRAW_SIZE;
+  const scale = Math.min(SPRITE_DRAW_SIZE / natW, SPRITE_DRAW_SIZE / natH);
+  return {
+    w: Math.round(natW * scale),
+    h: Math.round(natH * scale),
+  };
 }
 
 function drawItemFallback(ctx, item, x, y) {
@@ -275,9 +301,26 @@ export function drawItem(ctx, item, sprites) {
 
   const img = getSpriteFrame(item, sprites);
   if (img) {
-    const { WIDTH: w, HEIGHT: h } = ITEM_SIZE;
+    const { w, h } = getItemDrawBox(img);
+    const left = Math.round(x - w / 2);
+    const top = Math.round(y - h / 2);
+
+    ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+
+    if (item.fallbackColor) {
+      ctx.shadowColor = item.fallbackColor;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.shadowBlur = DARK_SPRITE_IDS.has(item.entityId)
+        ? 12
+        : item.kind === 'bad'
+          ? 8
+          : 5;
+    }
+
+    ctx.drawImage(img, left, top, w, h);
+    ctx.restore();
     return;
   }
   drawItemFallback(ctx, item, x, y);
@@ -318,12 +361,11 @@ const SERVER_FX_BAD_SEC = 0.45;
 const SERVER_FX_GOOD_SEC = 0.22;
 const BURST_SEC = 0.35;
 
-function drawHpBar(ctx, item, x, y) {
-  const { WIDTH: w, HEIGHT: h } = ITEM_SIZE;
-  const barW = w;
+function drawHpBar(ctx, item, x, y, boxHeight) {
+  const barW = ITEM_SIZE.WIDTH;
   const barH = 6;
   const left = Math.round(x - barW / 2);
-  const top = Math.round(y - h / 2 - barH - 4);
+  const top = Math.round(y - boxHeight / 2 - barH - 5);
   const ratio = Math.max(0, item.hp / item.maxHp);
 
   ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
@@ -338,17 +380,28 @@ function drawHpBar(ctx, item, x, y) {
   }
 }
 
-function drawItemOverlays(ctx, item, elapsed = 0) {
+function drawItemOverlays(ctx, item, elapsed = 0, sprites = null) {
   const x = lanePosToX(item.pos);
   const y = laneCenterY(item.lane);
-  const { WIDTH: w, HEIGHT: h } = ITEM_SIZE;
+  const img = getSpriteFrame(item, sprites);
+  const { w, h } = getItemDrawBox(img);
 
   if (item.flash > 0) {
+    const intensity = Math.min(1, item.flash / ITEM_FLASH_SEC);
     ctx.save();
-    ctx.globalAlpha = Math.min(1, item.flash / ITEM_FLASH_SEC) * 0.75;
-    ctx.fillStyle = '#FFFFFF';
-    drawRoundedRect(ctx, Math.round(x - w / 2), Math.round(y - h / 2), w, h, 8);
-    ctx.fill();
+    if (img) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = intensity * 0.85;
+      ctx.shadowColor = '#FFFFFF';
+      ctx.shadowBlur = 12;
+      ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+    } else {
+      ctx.globalAlpha = intensity * 0.75;
+      ctx.fillStyle = '#FFFFFF';
+      drawRoundedRect(ctx, Math.round(x - w / 2), Math.round(y - h / 2), w, h, 8);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -371,7 +424,7 @@ function drawItemOverlays(ctx, item, elapsed = 0) {
     ctx.restore();
   }
 
-  if (item.maxHp > 1) drawHpBar(ctx, item, x, y);
+  if (item.maxHp > 1) drawHpBar(ctx, item, x, y, h);
 }
 
 function drawServerFx(ctx, fx, lane) {
@@ -559,8 +612,8 @@ export function createGameEngine({
 
   /** Ítem más cercano al punto (x, y) lógico, filtrando por tipo. */
   function hitTest(x, y, kind) {
-    const halfW = ITEM_SIZE.WIDTH / 2 + HIT_PADDING;
-    const halfH = ITEM_SIZE.HEIGHT / 2 + HIT_PADDING;
+    const halfW = Math.max(ITEM_SIZE.WIDTH, SPRITE_DRAW_SIZE) / 2 + HIT_PADDING;
+    const halfH = Math.max(ITEM_SIZE.HEIGHT, SPRITE_DRAW_SIZE) / 2 + HIT_PADDING;
     let best = null;
     let bestDist = Infinity;
 
@@ -621,7 +674,7 @@ export function createGameEngine({
 
     for (const item of state.items) {
       drawItem(ctx, item, sprites);
-      drawItemOverlays(ctx, item, state.elapsed);
+      drawItemOverlays(ctx, item, state.elapsed, sprites);
     }
     for (const burst of state.bursts) drawBurst(ctx, burst);
   }
