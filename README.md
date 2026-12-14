@@ -41,40 +41,45 @@ La capacitación tradicional en ciberseguridad suele apoyarse en lecturas extens
 Toda la infraestructura —tanto el hosting estático seguro como la API del ranking global, las alarmas operativas y el presupuesto FinOps— está declarada en un único template de **AWS SAM** (`backend/template.yaml`), garantizando despliegues reproducibles, auditables y sin configuraciones manuales en consola.
 
 ```mermaid
-flowchart LR
-  User["Usuario (PC / Mobile)"]
+flowchart TB
+  User("Usuario<br/>(PC / Mobile)"):::user
 
   subgraph Frontend["Frontend Estático y CDN"]
-    CF["Amazon CloudFront (HTTPS + OAC)"]
-    S3["Amazon S3 (Bucket privado - React + Vite)"]
+    CF("Amazon CloudFront<br/>(HTTPS + OAC)"):::front
+    S3("Amazon S3<br/>(Bucket privado · React + Vite)"):::front
   end
 
   subgraph Backend["Backend Serverless (Ranking Top 10)"]
-    APIGW["Amazon API Gateway (HTTP API)"]
-    Lambda["AWS Lambda (Node.js 22 - arm64)"]
-    DDB["Amazon DynamoDB (devs-vs-hackers-ranking)"]
+    APIGW("Amazon API Gateway<br/>(HTTP API)"):::back
+    Lambda("AWS Lambda<br/>(Node.js 22 · arm64)"):::back
+    DDB("Amazon DynamoDB<br/>(devs-vs-hackers-ranking)"):::back
   end
 
   subgraph Ops["Observabilidad y FinOps"]
-    CWLogs["CloudWatch Logs (Retención 7 días)"]
-    CWAlarm["CloudWatch Alarms (Errores >= 1 en 5 min)"]
-    SNS["Amazon SNS (Alertas de errores)"]
-    Budget["AWS Budgets (Tope USD 5/mes - Alerta 80%)"]
-    Admin["Correo del Administrador"]
+    CWLogs("CloudWatch Logs<br/>(Retención 7 días)"):::ops
+    CWAlarm("CloudWatch Alarms<br/>(Errors >= 1 / 5 min)"):::ops
+    SNS("Amazon SNS<br/>(Alertas de error)"):::ops
+    Budget("AWS Budgets<br/>(USD 5/mes · Alerta 80%)"):::ops
+    Admin("Correo del<br/>Administrador"):::ops
   end
 
-  User -->|"HTTPS (GET assets)"| CF
-  CF -->|"SigV4 OAC (s3:GetObject)"| S3
+  User -->|"HTTPS (Assets)"| CF
+  CF -->|"OAC SigV4"| S3
 
-  User -->|"GET /ranking y POST /ranking"| APIGW
+  User -->|"GET / POST /ranking"| APIGW
   APIGW -->|"Proxy HTTP"| Lambda
-  Lambda -->|"GetItem / PutItem / Query GSI"| DDB
+  Lambda -->|"Get / Put / Query GSI"| DDB
 
-  Lambda -.->|"Logs JSON estructurados"| CWLogs
+  Lambda -.->|"Logs JSON"| CWLogs
   Lambda -.->|"Métrica Errors"| CWAlarm
-  CWAlarm -->|"Disparo de alarma"| SNS
-  SNS -->|"Notificación por email"| Admin
-  Budget -.->|"Alerta gasto real > 80%"| Admin
+  CWAlarm -->|"Alarma"| SNS
+  SNS -->|"Email"| Admin
+  Budget -.->|"Gasto > 80%"| Admin
+
+  classDef user fill:#1e293b,stroke:#94a3b8,color:#f8fafc,stroke-width:2px
+  classDef front fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff,stroke-width:2px
+  classDef back fill:#3b0764,stroke:#a855f7,color:#faf5ff,stroke-width:2px
+  classDef ops fill:#431407,stroke:#fb923c,color:#fff7ed,stroke-width:2px
 ```
 
 ### Servicios de AWS utilizados y decisiones de diseño
@@ -326,4 +331,4 @@ A continuación se documentan las **5 Historias de Usuario** principales que gob
 
 ## 📄 Licencia y Créditos
 
-Proyecto desarrollado desde cero para el **AWS Hackathon from Scratch (Código Facilito + AWS — Reto de Videojuegos)**.
+Proyecto desarrollado desde cero para el **Hackathon AWS desde Cero (Código Facilito + AWS — Reto de Videojuegos)**.
